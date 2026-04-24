@@ -1,0 +1,20 @@
+# Delphi temporales y compilados
+__history/
+__recovery/
+*.dcu
+*.~*
+*.local
+*.identcache
+*.projdata
+*.tvsconfig
+*.stat
+
+# Binarios (Exe y carpetas de salida)
+Win32/
+Win64/
+*.exe
+*.dll
+
+# Archivo de base de datos (Opcional)
+# NO quiero que se suba la base de datos real por eso la pongo aqui 
+ Almacen.db
