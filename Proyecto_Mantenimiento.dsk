@@ -5,8 +5,8 @@ File_2=TSourceModule,'C:\Users\informatica2\Desktop\NominaNueva\uConfig.pas',0,1
 File_3=TSourceModule,'C:\Users\informatica2\Desktop\NominaNueva\uReportes.pas',0,1,259,35,263,0,0,,
 
 [Modules]
-Module0=C:\Users\informatica2\Desktop\Proyecto_mantenimiento\uFormPrincipal.pas
-Module1=C:\Users\informatica2\Desktop\Proyecto_mantenimiento\uDM.pas
+Module0=C:\Users\informatica2\Desktop\Proyecto_mantenimiento\uDM.pas
+Module1=C:\Users\informatica2\Desktop\Proyecto_mantenimiento\uFormPrincipal.pas
 Module2=C:\Users\informatica2\Desktop\Proyecto_mantenimiento\uFormProveedores.pas
 Module3=C:\Users\informatica2\Desktop\Proyecto_mantenimiento\uSeguridad.pas
 Module4=C:\Users\informatica2\Desktop\Proyecto_mantenimiento\uClases.pas
@@ -14,10 +14,10 @@ Module5=C:\Users\informatica2\Desktop\Proyecto_mantenimiento\uFormLogin.pas
 Count=6
 EditWindowCount=1
 
-[C:\Users\informatica2\Desktop\Proyecto_mantenimiento\uFormPrincipal.pas]
+[C:\Users\informatica2\Desktop\Proyecto_mantenimiento\uDM.pas]
 ModuleType=TSourceModule
 
-[C:\Users\informatica2\Desktop\Proyecto_mantenimiento\uDM.pas]
+[C:\Users\informatica2\Desktop\Proyecto_mantenimiento\uFormPrincipal.pas]
 ModuleType=TSourceModule
 
 [C:\Users\informatica2\Desktop\Proyecto_mantenimiento\uFormProveedores.pas]
@@ -34,7 +34,7 @@ ModuleType=TSourceModule
 
 [EditWindow0]
 ViewCount=6
-CurrentEditView=C:\Users\informatica2\Desktop\Proyecto_mantenimiento\uFormPrincipal.pas
+CurrentEditView=C:\Users\informatica2\Desktop\Proyecto_mantenimiento\uDM.pas
 View0=0
 View1=1
 View2=2
@@ -62,8 +62,8 @@ DockedToMainForm=1
 BorlandEditorCodeExplorer=BorlandEditorCodeExplorer@EditWindow0
 TopPanelSize=0
 LeftPanelSize=1891
-LeftPanelClients=PropertyInspector,MessageView
-LeftPanelData=00000800010200000000210D00000000000002662200000000000001000000008C0600001100000050726F7065727479496E73706563746F720100000000210D00000F0000004D65737361676556696577466F726DFFFFFFFF
+LeftPanelClients=PropertyInspector
+LeftPanelData=000008000100000000004320000000000000002A0D0000000000000100000000432000001100000050726F7065727479496E73706563746F72FFFFFFFF
 RightPanelSize=0
 BottomPanelSize=0
 BottomPanelClients=DockSite1
@@ -71,7 +71,7 @@ BottomPanelData=0000080001000100000009000000446F636B5369746531B94400000000000000
 BottomMiddlePanelSize=0
 BottomMiddlePanelClients=DockSite0,GraphDrawingModel
 BottomMiddelPanelData=0000080001020200000009000000446F636B536974653010000000477261706844726177696E67566965779F1D00000000000002F206000000000000FFFFFFFF
-TabDockLeftClients=DockSite4=0
+TabDockLeftClients=DockSite4=0,MessageView=1
 TabDockRightClients=DockSite2=0,DockSite3=1
 
 [View0]
@@ -88,9 +88,9 @@ EditViewName=C:\Users\informatica2\Desktop\Proyecto_mantenimiento\uFormPrincipal
 [View1]
 CustomEditViewType=TEditView
 Module=C:\Users\informatica2\Desktop\Proyecto_mantenimiento\uDM.pas
-CursorX=5
-CursorY=105
-TopLine=38
+CursorX=27
+CursorY=39
+TopLine=33
 LeftCol=1
 Elisions=
 Bookmarks=
@@ -230,19 +230,19 @@ StayOnTop=0
 [MessageView]
 PercentageSizes=1
 Create=1
-Visible=1
+Visible=0
 Docked=1
 State=0
-Left=181
-Top=36
-Width=948
-Height=8472
+Left=10
+Top=1069
+Width=5333
+Height=1306
 MaxLeft=-1
 MaxTop=-1
-ClientWidth=948
-ClientHeight=8472
-TBDockHeight=8472
-LRDockWidth=5328
+ClientWidth=5333
+ClientHeight=1306
+TBDockHeight=1306
+LRDockWidth=5333
 Dockable=1
 StayOnTop=0
 
@@ -273,19 +273,19 @@ Docked=1
 State=0
 Left=0
 Top=36
-Width=891
+Width=1891
 Height=8472
 MaxLeft=-1
 MaxTop=-1
-ClientWidth=891
+ClientWidth=1891
 ClientHeight=8472
 PixelsPerInch=120
 MonitorNum=0
-TBDockHeight=8472
+TBDockHeight=9009
 LRDockWidth=1891
 Dockable=1
 StayOnTop=0
-SplitPos=52
+SplitPos=111
 
 [frmDesignPreview]
 PercentageSizes=1
