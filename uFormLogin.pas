@@ -4,7 +4,8 @@ interface
 
 uses
   Winapi.Windows, System.SysUtils, System.Variants, System.Classes, Vcl.Graphics,
-  Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls, FireDAC.Comp.Client, uDM;
+  Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls, Data.DB,
+  FireDAC.Comp.Client, FireDAC.Stan.Param, uDM;
 
 type
   TFormLogin = class(TForm)
@@ -72,14 +73,23 @@ end;
 procedure TFormLogin.btnEntrarClick(Sender: TObject);
 var
   qry: TFDQuery;
+  Usuario: string;
 begin
   if not Assigned(dmDatos) then Exit;
+
+  Usuario := Trim(edtUsuario.Text);
+  if Usuario = '' then
+  begin
+    ShowMessage('Introduce un nombre de usuario.');
+    edtUsuario.SetFocus;
+    Exit;
+  end;
 
   qry := TFDQuery.Create(nil);
   try
     qry.Connection := dmDatos.Conexion;
     qry.SQL.Text := 'SELECT Rol FROM Usuarios WHERE NombreUsuario = :u AND Password = :p';
-    qry.ParamByName('u').AsString := edtUsuario.Text;
+    qry.ParamByName('u').AsString := Usuario;
     qry.ParamByName('p').AsString := edtPassword.Text;
     qry.Open;
 

@@ -7,7 +7,8 @@ uses
   uFormPrincipal in 'uFormPrincipal.pas' {FormPiezas},
   uDM in 'uDM.pas' {dmDatos},
   uFormLogin in 'uFormLogin.pas' {FormLogin},
-  uFormProveedores in 'uFormProveedores.pas' {FormProveedores};
+  uFormProveedores in 'uFormProveedores.pas' {FormProveedores},
+  uFormResumen in 'uFormResumen.pas' {FormResumen};
 
 {$R *.res}
 
