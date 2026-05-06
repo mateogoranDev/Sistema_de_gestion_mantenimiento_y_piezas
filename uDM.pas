@@ -3,7 +3,7 @@
 interface
 
 uses
-  System.SysUtils, System.Classes, System.Variants, System.IOUtils, FireDAC.Stan.Intf, FireDAC.Stan.Option,
+  Winapi.Windows, Winapi.ShlObj, System.SysUtils, System.Classes, System.Variants, System.IOUtils, FireDAC.Stan.Intf, FireDAC.Stan.Option,
   FireDAC.Stan.Error, FireDAC.UI.Intf, FireDAC.Phys.Intf, FireDAC.Stan.Def,
   FireDAC.Stan.Pool, FireDAC.Stan.Async, FireDAC.Phys, FireDAC.Phys.SQLite,
   FireDAC.Phys.SQLiteDef, FireDAC.Stan.ExprFuncs,
@@ -15,6 +15,8 @@ type
   // Cambiamos TDataModule por TObject o simplemente quitamos la dependencia del DFM
   TdmDatos = class(TComponent)
   private
+    function RutaDatosForzada: string;
+    function ObtenerRutaDatos: string;
     procedure ConfigurarSQLite;
     procedure ConfigurarTablas;
     procedure ConfigurarProtecciones;
@@ -25,6 +27,7 @@ type
     Conexion: TFDConnection;
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
+    function RequiereConfiguracionInicial: Boolean;
   end;
 
 var
@@ -41,7 +44,7 @@ begin
 
   // Configuración de la conexión a SQLite
   Conexion.Params.DriverID := 'SQLite';
-  Conexion.Params.Database := 'Almacen.db';
+  Conexion.Params.Database := TPath.Combine(ObtenerRutaDatos, 'Almacen.db');
   Conexion.LoginPrompt := False;
 
   try
@@ -53,6 +56,39 @@ begin
     on E: Exception do
       raise Exception.Create('Error de base de datos: ' + E.Message);
   end;
+end;
+
+function TdmDatos.ObtenerRutaDatos: string;
+var
+  RutaProgramData: array[0..MAX_PATH] of Char;
+  CarpetaBase: string;
+begin
+  // Si existe una ruta corporativa forzada (por ejemplo, unidad compartida), se usa.
+  if RutaDatosForzada <> '' then
+  begin
+    ForceDirectories(RutaDatosForzada);
+    Exit(RutaDatosForzada);
+  end;
+
+  if SHGetFolderPath(0, CSIDL_COMMON_APPDATA, 0, SHGFP_TYPE_CURRENT, RutaProgramData) = S_OK then
+    CarpetaBase := TPath.Combine(string(RutaProgramData), 'Proyecto_Mantenimiento')
+  else
+    CarpetaBase := TPath.Combine(ExtractFilePath(ParamStr(0)), 'Datos');
+
+  ForceDirectories(CarpetaBase);
+  Result := CarpetaBase;
+end;
+
+function TdmDatos.RutaDatosForzada: string;
+const
+  RUTA_FIJA = '\\SERVIDOR2008\Datos\Mantenimiento';
+begin
+  // Si la unidad/ruta existe, se utiliza como ubicación principal de datos.
+  // Si no existe, se vuelve al comportamiento seguro por defecto (ProgramData).
+  if DirectoryExists(RUTA_FIJA) or DirectoryExists('F:\') then
+    Result := RUTA_FIJA
+  else
+    Result := '';
 end;
 
 destructor TdmDatos.Destroy;
@@ -79,11 +115,15 @@ begin
     'ID INTEGER PRIMARY KEY AUTOINCREMENT, ' +
     'NombreUsuario TEXT UNIQUE, ' +
     'Password TEXT, ' +
-    'Rol TEXT)'
+    'Rol TEXT, ' +
+    'EmailRecuperacion TEXT)'
   );
+  AsegurarColumna('Usuarios', 'EmailRecuperacion', 'TEXT');
        { -- CAMBIO DE CONTRASEÑAS --}
-  Conexion.ExecSQL('INSERT OR IGNORE INTO Usuarios (NombreUsuario, Password, Rol) VALUES (''admin'', '''', '''')');
-  Conexion.ExecSQL('INSERT OR IGNORE INTO Usuarios (NombreUsuario, Password, Rol) VALUES (''usuario'', '''', ''USER'')');
+  Conexion.ExecSQL('INSERT OR IGNORE INTO Usuarios (NombreUsuario, Password, Rol, EmailRecuperacion) VALUES (''admin'', '''', ''ADMIN'', '''')');
+  Conexion.ExecSQL('INSERT OR IGNORE INTO Usuarios (NombreUsuario, Password, Rol, EmailRecuperacion) VALUES (''usuario'', '''', ''USER'', '''')');
+  Conexion.ExecSQL('UPDATE Usuarios SET Rol = ''ADMIN'' WHERE LOWER(TRIM(NombreUsuario)) = ''admin''');
+  Conexion.ExecSQL('UPDATE Usuarios SET Rol = ''USER'' WHERE LOWER(TRIM(NombreUsuario)) = ''usuario''');
 
   // 2. TABLA DE PROVEEDORES
   Conexion.ExecSQL(
@@ -181,13 +221,15 @@ end;
 
 procedure TdmDatos.RealizarBackupAutomatico;
 var
+  CarpetaDatos: string;
   CarpetaBackups: string;
   RutaBackup: string;
   BaseNombre: string;
 begin
   if Conexion.Params.Database = '' then Exit;
 
-  CarpetaBackups := TPath.Combine(ExtractFilePath(ParamStr(0)), 'Backups');
+  CarpetaDatos := ObtenerRutaDatos;
+  CarpetaBackups := TPath.Combine(CarpetaDatos, 'Backups');
   ForceDirectories(CarpetaBackups);
 
   BaseNombre := TPath.GetFileNameWithoutExtension(Conexion.Params.Database);
@@ -254,5 +296,24 @@ begin
     '  END; ' +
     'END;'
   );
+end;
+
+function TdmDatos.RequiereConfiguracionInicial: Boolean;
+var
+  Qry: TFDQuery;
+begin
+  Qry := TFDQuery.Create(nil);
+  try
+    Qry.Connection := Conexion;
+    Qry.SQL.Text :=
+      'SELECT COUNT(*) AS Pendientes ' +
+      'FROM Usuarios ' +
+      'WHERE LOWER(TRIM(NombreUsuario)) IN (''admin'', ''usuario'') ' +
+      '  AND TRIM(COALESCE(Password, '''')) = ''''';
+    Qry.Open;
+    Result := Qry.FieldByName('Pendientes').AsInteger > 0;
+  finally
+    Qry.Free;
+  end;
 end;
 end.

@@ -9,7 +9,8 @@ uses
   Data.DB,System.UITypes,
   FireDAC.Comp.Client, FireDAC.Stan.Param, FireDAC.VCLUI.Wait,
   FireDAC.Phys.SQLiteDef,FireDAC.Comp.UI, FireDAC.DApt, uSeguridad, uDM,
-  uFormProveedores, uFormLogin, uFormResumen, System.IOUtils,Vcl.ComCtrls, System.DateUtils;
+  uFormProveedores, uFormLogin, uFormResumen, System.IOUtils, Vcl.ComCtrls, System.DateUtils,
+  Vcl.Printers;
 
 type
   TFormPiezas = class(TForm)
@@ -372,7 +373,7 @@ begin
   btnBorrar.Font.Style := [fsBold];
 
   btnLimpiar := TButton.Create(Self); btnLimpiar.Parent := Self;
-  btnLimpiar.Caption := 'Nuevo';
+  btnLimpiar.Caption := 'Limpiar';
   btnLimpiar.SetBounds(260, 692, 110, 38);
   btnLimpiar.Font.Style := [fsBold];
 
@@ -903,7 +904,8 @@ begin
   // --- VISIBILIDAD DE BOTONES ---
   btnGuardar.Visible := EsAdmin;
   btnBorrar.Visible  := EsAdmin;
-  btnLimpiar.Visible := EsAdmin;
+  btnLimpiar.Visible := True;
+  btnLimpiar.Enabled := True;
   // El botón de cerrar sesión SIEMPRE debe ser visible
   btnCerrarSesion.Visible := True;
 
@@ -946,6 +948,7 @@ begin
     try
       if LoginForm.ShowModal = mrOk then
       begin
+        LimpiarFormulario;
         AplicarPermisos;
         RefrescarTabla;
         Self.Show;
@@ -999,66 +1002,53 @@ procedure TFormPiezas.btnExportarClick(Sender: TObject);
 var
   Lista: TStringList;
   Linea: string;
-  SaveDialog: TSaveDialog;
 begin
-  if qryConsulta.IsEmpty then
-  begin
-    ShowMessage('No hay datos para exportar.');
-    Exit;
-  end;
-
-  SaveDialog := TSaveDialog.Create(Self);
   Lista := TStringList.Create;
   try
-    SaveDialog.Filter := 'Archivo CSV (*.csv)|*.csv';
-    SaveDialog.FileName := 'Inventario_Piezas.csv';
-
-    if SaveDialog.Execute then
+    Lista.Add('ID;Nombre;Referencia;Ubicacion;Cantidad;Estado'); // Cabecera
+    qryConsulta.First;
+    while not qryConsulta.Eof do
     begin
-      // 1. Crear la cabecera (los títulos de las columnas)
-      Lista.Add('ID;Nombre;Referencia;Medidas;Ubicacion;Cantidad;StockMinimo;Estado;Proveedor');
-
-      // 2. Recorrer los datos
-      qryConsulta.First;
-      while not qryConsulta.Eof do
-      begin
-        Linea := qryConsulta.FieldByName('ID').AsString + ';' +
-                 ValorCSVSeguro(qryConsulta.FieldByName('Nombre').AsString) + ';' +
-                 ValorCSVSeguro(qryConsulta.FieldByName('Referencia').AsString) + ';' +
-                 ValorCSVSeguro(qryConsulta.FieldByName('Medidas').AsString) + ';' +
-                 ValorCSVSeguro(qryConsulta.FieldByName('Ubicacion').AsString) + ';' +
-                 qryConsulta.FieldByName('Cantidad').AsString + ';' +
-                 qryConsulta.FieldByName('StockMinimo').AsString + ';' +
-                 ValorCSVSeguro(qryConsulta.FieldByName('Estado').AsString) + ';' +
-                 ValorCSVSeguro(qryConsulta.FieldByName('Proveedor').AsString);
-        Lista.Add(Linea);
-        qryConsulta.Next;
-      end;
-
-      // 3. Guardar el archivo
-      Lista.SaveToFile(SaveDialog.FileName, TEncoding.UTF8);
-
-      // --- NUEVO: Abrir automáticamente con el programa predeterminado (Excel) ---
-      if MessageDlg('¡Datos exportados! ¿Deseas abrir el archivo ahora?',
-                    mtConfirmation, [mbYes, mbNo], 0) = mrYes then
-      begin
-        // ShellExecute busca la aplicación asociada (Excel suele ser la dueña de .csv)
-        ShellExecute(Handle, 'open', PChar(SaveDialog.FileName), nil, nil, SW_SHOWNORMAL);
-      end;
+      Linea := qryConsulta.FieldByName('ID').AsString + ';' +
+               qryConsulta.FieldByName('Nombre').AsString + ';' +
+               qryConsulta.FieldByName('Referencia').AsString + ';' +
+               qryConsulta.FieldByName('Ubicacion').AsString + ';' +
+               qryConsulta.FieldByName('Cantidad').AsString + ';' +
+               qryConsulta.FieldByName('Estado').AsString;
+      Lista.Add(Linea);
+      qryConsulta.Next;
     end;
+    Lista.SaveToFile(TPath.Combine(TPath.GetDocumentsPath, 'Inventario_Piezas.csv'));
+    ShowMessage('Archivo exportado a -Mis Documentos- como Inventario_Piezas.csv');
   finally
     Lista.Free;
-    SaveDialog.Free;
-    // Volvemos al principio de la tabla para no dejar al usuario en la última fila
-    qryConsulta.First;
   end;
 end;
-
 procedure TFormPiezas.btnImprimirFichaClick(Sender: TObject);
 var
-  HTML: TStringList;
-  RutaArchivo, RutaF1, RutaF2, RutaF3: string;
-  BaseRuta: string;
+  PrintDialog: TPrintDialog;
+  Canvas: TCanvas;
+  MargenIzq, MargenDer, AnchoPagina, PosY, LineaAltura, BloqueAltura: Integer;
+  Columna2X, ColumnaAncho: Integer;
+  Obs: TStringList;
+  I, ImgTop, ImgAncho, ImgAlto, ImgGap: Integer;
+
+  procedure NuevaPaginaSiHaceFalta(AlturaNecesaria: Integer);
+  begin
+    if PosY + AlturaNecesaria > Printer.PageHeight - 120 then
+    begin
+      Printer.NewPage;
+      PosY := 100;
+    end;
+  end;
+
+  procedure DibujarLinea(const ETQ, VAL: string; X, Y: Integer);
+  begin
+    Canvas.Font.Style := [fsBold];
+    Canvas.TextOut(X, Y, ETQ);
+    Canvas.Font.Style := [];
+    Canvas.TextOut(X + 120, Y, VAL);
+  end;
 begin
   if FIDSeleccionado = 0 then
   begin
@@ -1066,86 +1056,114 @@ begin
     Exit;
   end;
 
-  HTML := TStringList.Create;
+  PrintDialog := TPrintDialog.Create(nil);
+  Obs := TStringList.Create;
   try
-    BaseRuta := ExtractFilePath(ParamStr(0));
-    RutaF1 := ''; RutaF2 := ''; RutaF3 := '';
+    PrintDialog.Options := [poWarning, poHelp];
+    if not PrintDialog.Execute then
+      Exit;
 
-    // 1. Guardamos las fotos que NO estén vacías
-    if (imgFoto1.Picture.Graphic <> nil) and (not imgFoto1.Picture.Graphic.Empty) then
-    begin
-      RutaF1 := BaseRuta + 'temp_f1.jpg';
-      imgFoto1.Picture.SaveToFile(RutaF1);
+    Printer.Title := 'Ficha pieza #' + IntToStr(FIDSeleccionado);
+    Printer.BeginDoc;
+    try
+      Canvas := Printer.Canvas;
+      MargenIzq := 100;
+      MargenDer := 100;
+      AnchoPagina := Printer.PageWidth - MargenIzq - MargenDer;
+      Columna2X := MargenIzq + (AnchoPagina div 2);
+      ColumnaAncho := (AnchoPagina div 2) - 10;
+
+      Canvas.Font.Name := 'Segoe UI';
+      Canvas.Font.Size := 11;
+      LineaAltura := Canvas.TextHeight('Ag') + 6;
+      PosY := 100;
+
+      Canvas.Font.Style := [fsBold];
+      Canvas.Font.Size := 16;
+      Canvas.TextOut(MargenIzq, PosY, 'INFORME TECNICO DE PIEZA');
+      Canvas.Font.Size := 11;
+      Canvas.TextOut(Printer.PageWidth - 220, PosY + 4, 'ID: ' + IntToStr(FIDSeleccionado));
+      Inc(PosY, 42);
+      Canvas.MoveTo(MargenIzq, PosY);
+      Canvas.LineTo(Printer.PageWidth - MargenDer, PosY);
+      Inc(PosY, 20);
+
+      DibujarLinea('Nombre:', edtNombre.Text, MargenIzq, PosY);
+      DibujarLinea('Referencia:', edtReferencia.Text, Columna2X, PosY);
+      Inc(PosY, LineaAltura);
+      DibujarLinea('Estado:', cmbEstado.Text, MargenIzq, PosY);
+      DibujarLinea('Proveedor:', cmbProveedor.Text, Columna2X, PosY);
+      Inc(PosY, LineaAltura);
+      DibujarLinea('Medidas:', edtMedidas.Text, MargenIzq, PosY);
+      DibujarLinea('Ubicacion:', edtUbicacion.Text, Columna2X, PosY);
+      Inc(PosY, LineaAltura);
+      DibujarLinea('Cantidad:', edtCantidad.Text, MargenIzq, PosY);
+      DibujarLinea('Stock minimo:', edtStockMinimo.Text, Columna2X, PosY);
+      Inc(PosY, LineaAltura + 8);
+
+      Canvas.Font.Style := [fsBold];
+      Canvas.TextOut(MargenIzq, PosY, 'Observaciones:');
+      Canvas.Font.Style := [];
+      Inc(PosY, LineaAltura);
+
+      Obs.Assign(memoObservaciones.Lines);
+      if Obs.Count = 0 then
+        Obs.Add('(Sin observaciones)');
+
+      for I := 0 to Obs.Count - 1 do
+      begin
+        NuevaPaginaSiHaceFalta(LineaAltura);
+        Canvas.TextRect(
+          Rect(MargenIzq, PosY, Printer.PageWidth - MargenDer, PosY + LineaAltura),
+          MargenIzq, PosY, Obs[I]
+        );
+        Inc(PosY, LineaAltura);
+      end;
+
+      Inc(PosY, 14);
+      Canvas.Font.Style := [fsBold];
+      Canvas.TextOut(MargenIzq, PosY, 'Galeria de imagenes:');
+      Canvas.Font.Style := [];
+      Inc(PosY, LineaAltura);
+
+      ImgAncho := ColumnaAncho;
+      ImgAlto := 170;
+      ImgGap := 12;
+
+      if (imgFoto1.Picture.Graphic <> nil) and (not imgFoto1.Picture.Graphic.Empty) then
+      begin
+        NuevaPaginaSiHaceFalta(ImgAlto + 40);
+        ImgTop := PosY;
+        Canvas.TextOut(MargenIzq, ImgTop, 'Principal');
+        Canvas.Rectangle(MargenIzq, ImgTop + 20, MargenIzq + ImgAncho, ImgTop + 20 + ImgAlto);
+        Canvas.StretchDraw(Rect(MargenIzq + 2, ImgTop + 22, MargenIzq + ImgAncho - 2, ImgTop + 20 + ImgAlto - 2), imgFoto1.Picture.Graphic);
+        PosY := ImgTop + 20 + ImgAlto + ImgGap;
+      end;
+
+      if (imgFoto2.Picture.Graphic <> nil) and (not imgFoto2.Picture.Graphic.Empty) then
+      begin
+        NuevaPaginaSiHaceFalta(ImgAlto + 40);
+        ImgTop := PosY;
+        Canvas.TextOut(MargenIzq, ImgTop, 'Detalle 2');
+        Canvas.Rectangle(MargenIzq, ImgTop + 20, MargenIzq + ImgAncho, ImgTop + 20 + ImgAlto);
+        Canvas.StretchDraw(Rect(MargenIzq + 2, ImgTop + 22, MargenIzq + ImgAncho - 2, ImgTop + 20 + ImgAlto - 2), imgFoto2.Picture.Graphic);
+        PosY := ImgTop + 20 + ImgAlto + ImgGap;
+      end;
+
+      if (imgFoto3.Picture.Graphic <> nil) and (not imgFoto3.Picture.Graphic.Empty) then
+      begin
+        NuevaPaginaSiHaceFalta(ImgAlto + 40);
+        ImgTop := PosY;
+        Canvas.TextOut(MargenIzq, ImgTop, 'Detalle 3');
+        Canvas.Rectangle(MargenIzq, ImgTop + 20, MargenIzq + ImgAncho, ImgTop + 20 + ImgAlto);
+        Canvas.StretchDraw(Rect(MargenIzq + 2, ImgTop + 22, MargenIzq + ImgAncho - 2, ImgTop + 20 + ImgAlto - 2), imgFoto3.Picture.Graphic);
+      end;
+    finally
+      Printer.EndDoc;
     end;
-
-    if (imgFoto2.Picture.Graphic <> nil) and (not imgFoto2.Picture.Graphic.Empty) then
-    begin
-      RutaF2 := BaseRuta + 'temp_f2.jpg';
-      imgFoto2.Picture.SaveToFile(RutaF2);
-    end;
-
-    if (imgFoto3.Picture.Graphic <> nil) and (not imgFoto3.Picture.Graphic.Empty) then
-    begin
-      RutaF3 := BaseRuta + 'temp_f3.jpg';
-      imgFoto3.Picture.SaveToFile(RutaF3);
-    end;
-
-    // 2. Construcción del HTML
-    HTML.Add('<html><body style="font-family: Segoe UI, Arial; padding: 30px; color: #2C3E50;">');
-
-    // Título e ID
-    HTML.Add('<div style="border-bottom: 3px solid #2C3E50; margin-bottom: 20px; display: flex; justify-content: space-between;">');
-    HTML.Add('  <h1>INFORME TÉCNICO DE PIEZA</h1>');
-    HTML.Add('  <h2 style="color: #7F8C8D;">ID: ' + IntToStr(FIDSeleccionado) + '</h2>');
-    HTML.Add('</div>');
-
-    // Tabla de Datos
-    HTML.Add('<div style="background: #F4F7F6; padding: 20px; border-radius: 8px; margin-bottom: 20px;">');
-    HTML.Add('  <table style="width: 100%; font-size: 16px;">');
-    HTML.Add('    <tr><td><strong>Nombre:</strong> ' + EscapeHTML(edtNombre.Text) + '</td><td><strong>Referencia:</strong> ' + EscapeHTML(edtReferencia.Text) + '</td></tr>');
-    HTML.Add('    <tr><td><strong>Estado:</strong> ' + EscapeHTML(cmbEstado.Text) + '</td><td><strong>Proveedor:</strong> ' + EscapeHTML(cmbProveedor.Text) + '</td></tr>');
-    HTML.Add('    <tr><td><strong>Medidas:</strong> ' + EscapeHTML(edtMedidas.Text) + '</td><td><strong>Ubicación:</strong> ' + EscapeHTML(edtUbicacion.Text) + '</td></tr>');
-    HTML.Add('    <tr><td><strong>Cantidad:</strong> ' + EscapeHTML(edtCantidad.Text) + '</td><td><strong>Stock mínimo:</strong> ' + EscapeHTML(edtStockMinimo.Text) + '</td></tr>');
-    HTML.Add('  </table>');
-    HTML.Add('</div>');
-
-    // Observaciones
-    HTML.Add('<div style="margin-bottom: 20px;">');
-    HTML.Add('  <strong>Observaciones:</strong><br>');
-    HTML.Add('  <p style="background: #FFF; border: 1px solid #DDD; padding: 10px; min-height: 60px;">' +
-             StringReplace(
-               StringReplace(EscapeHTML(memoObservaciones.Text), #13#10, '<br>', [rfReplaceAll]),
-               #10, '<br>', [rfReplaceAll]) + '</p>');
-    HTML.Add('</div>');
-
-    // --- SECCIÓN DE GALERÍA DE FOTOS ---
-    HTML.Add('<div style="margin-top: 30px;">');
-    HTML.Add('  <h3 style="border-bottom: 1px solid #CCC; padding-bottom: 5px;">Galería de Imágenes</h3>');
-    HTML.Add('  <div style="display: flex; flex-wrap: wrap; gap: 15px; justify-content: center; margin-top: 15px;">');
-
-    if RutaF1 <> '' then
-      HTML.Add('    <div style="text-align:center;"><img src="file:///' + RutaF1 + '" style="width: 250px; height: 180px; object-fit: cover; border: 2px solid #333; border-radius: 5px;"><br><b>Principal</b></div>');
-
-    if RutaF2 <> '' then
-      HTML.Add('    <div style="text-align:center;"><img src="file:///' + RutaF2 + '" style="width: 250px; height: 180px; object-fit: cover; border: 2px solid #333; border-radius: 5px;"><br><b>Detalle 2</b></div>');
-
-    if RutaF3 <> '' then
-      HTML.Add('    <div style="text-align:center;"><img src="file:///' + RutaF3 + '" style="width: 250px; height: 180px; object-fit: cover; border: 2px solid #333; border-radius: 5px;"><br><b>Detalle 3</b></div>');
-
-    HTML.Add('  </div>');
-    HTML.Add('</div>');
-
-    // Botón Imprimir
-    HTML.Add('<br><br><button onclick="window.print()" style="padding: 10px 20px; cursor: pointer;">Imprimir Documento</button>');
-    HTML.Add('</body></html>');
-
-    // 3. Guardar y abrir
-    RutaArchivo := BaseRuta + 'Ficha_Completa.html';
-    HTML.SaveToFile(RutaArchivo, TEncoding.UTF8);
-    ShellExecute(Handle, 'open', PChar(RutaArchivo), nil, nil, SW_SHOWNORMAL);
-
   finally
-    HTML.Free;
+    Obs.Free;
+    PrintDialog.Free;
   end;
 end;
 
