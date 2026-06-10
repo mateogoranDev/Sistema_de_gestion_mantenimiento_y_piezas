@@ -3,14 +3,13 @@
 interface
 
 uses
-  Winapi.Windows, Winapi.ShellAPI, Winapi.Messages, Vcl.DBGrids, Vcl.Grids, System.SysUtils, System.Variants,
+  Winapi.Windows, Winapi.ShellAPI, Winapi.Messages, Vcl.DBGrids, System.SysUtils, System.Variants,
   System.Classes,Vcl.Graphics, Vcl.Controls, Vcl.Forms, Vcl.Dialogs,
   Vcl.StdCtrls, Vcl.ExtCtrls,Vcl.Imaging.jpeg, Vcl.Imaging.pngimage,
   Data.DB,System.UITypes,
   FireDAC.Comp.Client, FireDAC.Stan.Param, FireDAC.VCLUI.Wait,
   FireDAC.Phys.SQLiteDef,FireDAC.Comp.UI, FireDAC.DApt, uSeguridad, uDM,
-  uFormProveedores, uFormLogin, uFormResumen, System.IOUtils, Vcl.ComCtrls, System.DateUtils,
-  Vcl.Printers;
+  uFormProveedores, uFormLogin, System.IOUtils,Vcl.ComCtrls, System.DateUtils;
 
 type
   TFormPiezas = class(TForm)
@@ -21,16 +20,13 @@ type
     { Componentes }
     lblNombre, lblMedidas, lblEstado, lblProveedor, lblReferencia,
     lblContadorTotal, lblContadorReparar, lblContadorNuevas,
-    lblFechaCompra, lblAvisoGarantia, lblUbicacion, lblCantidad,
-    lblStockMinimo, lblAvisoStock:                                       TLabel;
-    edtNombre, edtMedidas, edtBuscar, edtReferencia, edtUbicacion,
-    edtCantidad, edtStockMinimo:                                         TEdit;
+    lblFechaCompra, lblAvisoGarantia:                                    TLabel;
+    edtNombre, edtMedidas, edtBuscar, edtReferencia:                     TEdit;
     memoObservaciones:                                                   TMemo;
     cmbEstado, cmbProveedor:                                             TComboBox;
     btnGuardar, btnCargarFoto, btnCargarFoto2, btnCargarFoto3,
     btnHistorial,btnBorrar, btnLimpiar,btnAbrirProveedores,
     btnCerrarSesion, btnExportar,btnImprimirFicha,btnAyuda:              TButton;
-    btnResumen:                                                           TButton;
     imgFoto1, imgFoto2, imgFoto3:                                        TImage;
     gridPiezas:                                                          TDBGrid;
     pnlEstadisticas:                                                     TPanel;
@@ -46,16 +42,7 @@ type
     procedure ConfigurarColumnasGrid;
     procedure ActualizarContadores;
     procedure CalcularGarantia;
-    procedure ActualizarAvisoStock;
     procedure imgFotoDblClick(Sender: TObject);
-    procedure dtpFechaCompraChange(Sender: TObject);
-    procedure edtStockChange(Sender: TObject);
-    procedure LimpiarFormulario;
-    function ValidarDatosPieza: Boolean;
-    function FormularioTieneCambios: Boolean;
-    function ConfirmarLimpiarFormulario: Boolean;
-    procedure RegistrarHistorialPieza(const ATipo, ADetalles: string);
-    function ConstruirResumenPieza: string;
 
     { Eventos }
     procedure btnCargarFotoClick(Sender: TObject);
@@ -70,7 +57,6 @@ type
     procedure btnCerrarSesionClick(Sender: TObject);
     procedure btnExportarClick(Sender: TObject);
     procedure btnImprimirFichaClick(Sender: TObject);
-    procedure btnResumenClick(Sender: TObject);
 
 
 
@@ -85,56 +71,6 @@ var
 
 
 implementation
-
-function TextoNormalizado(const Valor: string): string;
-begin
-  Result := Trim(Valor);
-end;
-
-function EscapeHTML(const Valor: string): string;
-begin
-  Result := StringReplace(Valor, '&', '&amp;', [rfReplaceAll]);
-  Result := StringReplace(Result, '<', '&lt;', [rfReplaceAll]);
-  Result := StringReplace(Result, '>', '&gt;', [rfReplaceAll]);
-  Result := StringReplace(Result, '"', '&quot;', [rfReplaceAll]);
-end;
-
-function ValorCSVSeguro(const Valor: string): string;
-var
-  Texto: string;
-begin
-  Texto := StringReplace(Valor, '"', '""', [rfReplaceAll]);
-  Texto := StringReplace(Texto, sLineBreak, ' ', [rfReplaceAll]);
-
-  if (Pos(';', Texto) > 0) or (Pos('"', Texto) > 0) then
-    Result := '"' + Texto + '"'
-  else
-    Result := Texto;
-end;
-
-function TextoIgual(const A, B: string): Boolean;
-begin
-  Result := SameText(TextoNormalizado(A), TextoNormalizado(B));
-end;
-
-procedure CargarBlobDesdeImagen(const Imagen: TImage; const Parametro: TFDParam);
-var
-  Stream: TMemoryStream;
-begin
-  Stream := TMemoryStream.Create;
-  try
-    if Assigned(Imagen.Picture.Graphic) and (not Imagen.Picture.Graphic.Empty) then
-    begin
-      Imagen.Picture.Graphic.SaveToStream(Stream);
-      Stream.Position := 0;
-      Parametro.LoadFromStream(Stream, ftBlob);
-    end
-    else
-      Parametro.Clear;
-  finally
-    Stream.Free;
-  end;
-end;
 
 {$R *.dfm}
 
@@ -151,84 +87,27 @@ begin
   // Forzamos al Grid a reconocer los campos nuevos antes de ajustar
   gridPiezas.Columns.RebuildColumns;
 
-  if gridPiezas.Columns.Count >= 11 then
+  if gridPiezas.Columns.Count >= 7 then
   begin
     gridPiezas.Columns[0].Width := 30;  // ID
     gridPiezas.Columns[1].Width := 150; // Nombre
     gridPiezas.Columns[2].Width := 100; // Referencia
     gridPiezas.Columns[3].Width := 80;  // Medidas
-    gridPiezas.Columns[4].Width := 90;  // Ubicacion
-    gridPiezas.Columns[5].Width := 55;  // Cantidad
-    gridPiezas.Columns[6].Width := 70;  // Stock minimo
-    gridPiezas.Columns[7].Width := 90;  // Estado
-    gridPiezas.Columns[8].Width := 110; // Proveedor
-    gridPiezas.Columns[10].Visible := False; // Ocultamos Observaciones
+    gridPiezas.Columns[4].Width := 100; // Estado
+    gridPiezas.Columns[5].Width := 120; // Proveedor
+    gridPiezas.Columns[6].Visible := False; // Ocultamos Observaciones
   end;
 end;
 
 procedure TFormPiezas.CrearComponentes;
 var
-  lblBuscar, lblObservaciones, lblTitulo, lblSubtitulo: TLabel;
-  pnlCabecera, pnlFormulario, pnlFotos, pnlBusqueda: TPanel;
+  lblBuscar: TLabel;
 begin
   { 1. Configuración básica del Form }
   Self.Caption := 'Gestión de Almacén - Mantenimiento';
   Self.Position := poScreenCenter;
-  Self.Width := 1200;
-  Self.Height := 1080;
-  Self.Color := $00F5F7FA;
-  Self.Font.Name := 'Segoe UI';
-  Self.Font.Size := 10;
-  Self.DoubleBuffered := True;
-
-  pnlCabecera := TPanel.Create(Self);
-  pnlCabecera.Parent := Self;
-  pnlCabecera.Align := alTop;
-  pnlCabecera.Height := 86;
-  pnlCabecera.BevelOuter := bvNone;
-  pnlCabecera.Color := $00E7EEF7;
-  pnlCabecera.ParentBackground := False;
-  pnlCabecera.BorderWidth := 1;
-
-  lblTitulo := TLabel.Create(Self);
-  lblTitulo.Parent := pnlCabecera;
-  lblTitulo.Caption := 'Centro de control de piezas';
-  lblTitulo.Font.Name := 'Segoe UI Semibold';
-  lblTitulo.Font.Size := 18;
-  lblTitulo.Font.Color := $00303B52;
-  lblTitulo.SetBounds(20, 10, 420, 34);
-
-  lblSubtitulo := TLabel.Create(Self);
-  lblSubtitulo.Parent := pnlCabecera;
-  lblSubtitulo.Caption := 'Inventario, garantias, stock y documentacion tecnica';
-  lblSubtitulo.Font.Name := 'Segoe UI';
-  lblSubtitulo.Font.Size := 10;
-  lblSubtitulo.Font.Color := $00657589;
-  lblSubtitulo.SetBounds(22, 46, 430, 22);
-
-  pnlFormulario := TPanel.Create(Self);
-  pnlFormulario.Parent := Self;
-  pnlFormulario.SetBounds(20, 102, 360, 590);
-  pnlFormulario.BevelOuter := bvNone;
-  pnlFormulario.Color := clWhite;
-  pnlFormulario.ParentBackground := False;
-  pnlFormulario.BorderWidth := 1;
-
-  pnlFotos := TPanel.Create(Self);
-  pnlFotos.Parent := Self;
-  pnlFotos.SetBounds(400, 102, 760, 470);
-  pnlFotos.BevelOuter := bvNone;
-  pnlFotos.Color := clWhite;
-  pnlFotos.ParentBackground := False;
-  pnlFotos.BorderWidth := 1;
-
-  pnlBusqueda := TPanel.Create(Self);
-  pnlBusqueda.Parent := Self;
-  pnlBusqueda.SetBounds(20, 808, 1140, 72);
-  pnlBusqueda.BevelOuter := bvNone;
-  pnlBusqueda.Color := $00EDF3F8;
-  pnlBusqueda.ParentBackground := False;
-  pnlBusqueda.BorderWidth := 1;
+  Self.Width := 650;
+  Self.Height := 900;
 
   { 2. OBJETOS DE BASE DE DATOS }
   qryConsulta := TFDQuery.Create(Self);
@@ -237,253 +116,160 @@ begin
   dsPiezas.DataSet := qryConsulta;
 
   { 3. CREACIÓN DE COMPONENTES (DATOS) }
-  lblNombre := TLabel.Create(Self); lblNombre.Parent := pnlFormulario;
+  lblNombre := TLabel.Create(Self); lblNombre.Parent := Self;
   lblNombre.Caption := 'Nombre de la pieza:';
-  lblNombre.Font.Style := [fsBold];
-  lblNombre.Font.Color := $00404B5A;
-  lblNombre.SetBounds(20, 18, 180, 20);
-  edtNombre := TEdit.Create(Self); edtNombre.Parent := pnlFormulario;
-  edtNombre.SetBounds(20, 40, 320, 28);
-  edtNombre.MaxLength := 100;
-  edtNombre.Ctl3D := False;
+  lblNombre.SetBounds(20, 20, 150, 20);
+  edtNombre := TEdit.Create(Self); edtNombre.Parent := Self;
+  edtNombre.SetBounds(20, 40, 250, 25);
 
-  lblReferencia := TLabel.Create(Self); lblReferencia.Parent := pnlFormulario;
-  lblReferencia.Caption := 'Ref. Única:';
-  lblReferencia.Font.Style := [fsBold];
-  lblReferencia.Font.Color := $00404B5A;
-  lblReferencia.SetBounds(20, 76, 180, 20);
-  edtReferencia := TEdit.Create(Self); edtReferencia.Parent := pnlFormulario;
-  edtReferencia.SetBounds(20, 98, 320, 28);
-  edtReferencia.MaxLength := 50;
-  edtReferencia.Ctl3D := False;
+  lblReferencia := TLabel.Create(Self); lblReferencia.Parent := Self;
+  lblReferencia.Caption := 'Referencia Única:';
+  lblReferencia.SetBounds(20, 75, 180, 20);
+  edtReferencia := TEdit.Create(Self); edtReferencia.Parent := Self;
+  edtReferencia.SetBounds(20, 95, 250, 25);
 
-  lblMedidas := TLabel.Create(Self); lblMedidas.Parent := pnlFormulario;
+  lblMedidas := TLabel.Create(Self); lblMedidas.Parent := Self;
   lblMedidas.Caption := 'Medidas:';
-  lblMedidas.Font.Style := [fsBold];
-  lblMedidas.Font.Color := $00404B5A;
-  lblMedidas.SetBounds(20, 134, 150, 20);
-  edtMedidas := TEdit.Create(Self); edtMedidas.Parent := pnlFormulario;
-  edtMedidas.SetBounds(20, 156, 320, 28);
-  edtMedidas.MaxLength := 50;
-  edtMedidas.Ctl3D := False;
-
-  lblUbicacion := TLabel.Create(Self); lblUbicacion.Parent := pnlFormulario;
-  lblUbicacion.Caption := 'Ubicación:';
-  lblUbicacion.Font.Style := [fsBold];
-  lblUbicacion.Font.Color := $00404B5A;
-  lblUbicacion.SetBounds(20, 192, 150, 20);
-  edtUbicacion := TEdit.Create(Self); edtUbicacion.Parent := pnlFormulario;
-  edtUbicacion.SetBounds(20, 214, 320, 28);
-  edtUbicacion.MaxLength := 100;
-  edtUbicacion.Ctl3D := False;
-
-  lblCantidad := TLabel.Create(Self); lblCantidad.Parent := pnlFormulario;
-  lblCantidad.Caption := 'Cantidad:';
-  lblCantidad.Font.Style := [fsBold];
-  lblCantidad.Font.Color := $00404B5A;
-  lblCantidad.SetBounds(20, 250, 90, 20);
-  edtCantidad := TEdit.Create(Self); edtCantidad.Parent := pnlFormulario;
-  edtCantidad.SetBounds(20, 272, 95, 28);
-  edtCantidad.Text := '1';
-  edtCantidad.OnChange := edtStockChange;
-  edtCantidad.Ctl3D := False;
-
-  lblStockMinimo := TLabel.Create(Self); lblStockMinimo.Parent := pnlFormulario;
-  lblStockMinimo.Caption := 'Stock mínimo:';
-  lblStockMinimo.Font.Style := [fsBold];
-  lblStockMinimo.Font.Color := $00404B5A;
-  lblStockMinimo.SetBounds(135, 250, 100, 20);
-  edtStockMinimo := TEdit.Create(Self); edtStockMinimo.Parent := pnlFormulario;
-  edtStockMinimo.SetBounds(135, 272, 95, 28);
-  edtStockMinimo.Text := '0';
-  edtStockMinimo.OnChange := edtStockChange;
-  edtStockMinimo.Ctl3D := False;
-
-  lblAvisoStock := TLabel.Create(Self);
-  lblAvisoStock.Parent := pnlFormulario;
-  lblAvisoStock.SetBounds(20, 306, 260, 20);
-  lblAvisoStock.Font.Style := [fsBold];
-  lblAvisoStock.Caption := '';
+  lblMedidas.SetBounds(20, 130, 150, 20);
+  edtMedidas := TEdit.Create(Self); edtMedidas.Parent := Self;
+  edtMedidas.SetBounds(20, 150, 250, 25);
 
 // --- 1. Primero colocamos la Fecha y el Aviso (ZONA NUEVA) ---
   lblFechaCompra := TLabel.Create(Self);
-  lblFechaCompra.Parent := pnlFormulario;
+  lblFechaCompra.Parent := Self;
   lblFechaCompra.Caption := 'Fecha Compra/Reparación:';
-  lblFechaCompra.Font.Style := [fsBold];
-  lblFechaCompra.Font.Color := $00404B5A;
-  lblFechaCompra.SetBounds(20, 334, 180, 20);
+  lblFechaCompra.SetBounds(20, 550, 180, 20);
 
   dtpFechaCompra := TDateTimePicker.Create(Self);
-  dtpFechaCompra.Parent := pnlFormulario;
-  dtpFechaCompra.SetBounds(20, 356, 150, 28);
+  dtpFechaCompra.Parent := Self;
+  dtpFechaCompra.SetBounds(20, 570, 150, 25);
   dtpFechaCompra.Date := Now;
-  dtpFechaCompra.OnChange := dtpFechaCompraChange;
 
   lblAvisoGarantia := TLabel.Create(Self);
-  lblAvisoGarantia.Parent := pnlFormulario;
-  lblAvisoGarantia.SetBounds(182, 360, 155, 20);
+  lblAvisoGarantia.Parent := Self;
+  lblAvisoGarantia.SetBounds(180, 573, 250, 20); // Al lado del calendario
   lblAvisoGarantia.Font.Style := [fsBold];
   lblAvisoGarantia.Caption := '';
 
-  lblEstado := TLabel.Create(Self); lblEstado.Parent := pnlFormulario;
+  lblEstado := TLabel.Create(Self); lblEstado.Parent := Self;
   lblEstado.Caption := 'Estado de la pieza:';
-  lblEstado.Font.Style := [fsBold];
-  lblEstado.Font.Color := $00404B5A;
-  lblEstado.SetBounds(20, 394, 150, 20);
-  cmbEstado := TComboBox.Create(Self); cmbEstado.Parent := pnlFormulario;
+  lblEstado.SetBounds(20, 185, 150, 20);
+  cmbEstado := TComboBox.Create(Self); cmbEstado.Parent := Self;
   cmbEstado.Style := csDropDownList;
   cmbEstado.Items.Add('Nueva');
   cmbEstado.Items.Add('Reparar (Enviada al proveedor)');
-  cmbEstado.SetBounds(20, 416, 320, 28);
-  cmbEstado.Ctl3D := False;
+  cmbEstado.SetBounds(20, 205, 250, 25);
 
-  lblProveedor := TLabel.Create(Self); lblProveedor.Parent := pnlFormulario;
+  lblProveedor := TLabel.Create(Self); lblProveedor.Parent := Self;
   lblProveedor.Caption := 'Proveedor Asignado:';
-  lblProveedor.Font.Style := [fsBold];
-  lblProveedor.Font.Color := $00404B5A;
-  lblProveedor.SetBounds(20, 452, 150, 20);
-  cmbProveedor := TComboBox.Create(Self); cmbProveedor.Parent := pnlFormulario;
+  lblProveedor.SetBounds(20, 240, 150, 20);
+  cmbProveedor := TComboBox.Create(Self); cmbProveedor.Parent := Self;
   cmbProveedor.Style := csDropDownList;
-  cmbProveedor.SetBounds(20, 474, 320, 28);
-  cmbProveedor.Ctl3D := False;
+  cmbProveedor.SetBounds(20, 260, 250, 25);
 
-  lblObservaciones := TLabel.Create(Self);
-  lblObservaciones.Parent := pnlFormulario;
-  lblObservaciones.Caption := 'Observaciones:';
-  lblObservaciones.Font.Style := [fsBold];
-  lblObservaciones.Font.Color := $00404B5A;
-  lblObservaciones.SetBounds(20, 476, 120, 20);
-
-  memoObservaciones := TMemo.Create(Self); memoObservaciones.Parent := pnlFormulario;
-  memoObservaciones.SetBounds(20, 498, 320, 58);
-  memoObservaciones.Ctl3D := False;
-  memoObservaciones.Color := $00FCFCFC;
+  memoObservaciones := TMemo.Create(Self); memoObservaciones.Parent := Self;
+  // Lo hacemos más alto como querías
+  memoObservaciones.SetBounds(20, 295, 250, 80);
 
   { 4. BOTONES Y PANEL ESTADÍSTICAS }
+  // Fila 1 de botones
   btnGuardar := TButton.Create(Self); btnGuardar.Parent := Self;
   btnGuardar.Caption := 'GUARDAR';
-  btnGuardar.SetBounds(20, 692, 110, 38);
-  btnGuardar.Font.Style := [fsBold];
-  btnGuardar.Default := True;
-  btnGuardar.Caption := 'Guardar';
+  btnGuardar.SetBounds(20, 385, 85, 35);
 
   btnBorrar := TButton.Create(Self); btnBorrar.Parent := Self;
-  btnBorrar.Caption := 'Borrar';
-  btnBorrar.SetBounds(140, 692, 110, 38);
-  btnBorrar.Font.Style := [fsBold];
+  btnBorrar.Caption := 'BORRAR';
+  btnBorrar.SetBounds(110, 385, 85, 35);
 
   btnLimpiar := TButton.Create(Self); btnLimpiar.Parent := Self;
-  btnLimpiar.Caption := 'Limpiar';
-  btnLimpiar.SetBounds(260, 692, 110, 38);
-  btnLimpiar.Font.Style := [fsBold];
+  btnLimpiar.Caption := 'NUEVO';
+  btnLimpiar.SetBounds(200, 385, 85, 35);
 
+  // Fila 2 de botones
   btnHistorial := TButton.Create(Self); btnHistorial.Parent := Self;
-  btnHistorial.Caption := 'Historial';
-  btnHistorial.SetBounds(20, 740, 110, 36);
-  btnHistorial.Font.Style := [fsBold];
+  btnHistorial.Caption := 'HISTORIAL';
+  btnHistorial.SetBounds(20, 430, 85, 30);
 
   btnAbrirProveedores := TButton.Create(Self); btnAbrirProveedores.Parent := Self;
-  btnAbrirProveedores.Caption := 'Proveedor';
-  btnAbrirProveedores.SetBounds(140, 740, 110, 36);
-  btnAbrirProveedores.Font.Style := [fsBold];
+  btnAbrirProveedores.Caption := 'PROVEEDORES';
+  btnAbrirProveedores.SetBounds(110, 430, 95, 30);
 
   btnImprimirFicha := TButton.Create(Self); btnImprimirFicha.Parent := Self;
-  btnImprimirFicha.Caption := 'Imprimir';
-  btnImprimirFicha.SetBounds(260, 740, 110, 36);
-  btnImprimirFicha.Font.Style := [fsBold];
+  btnImprimirFicha.Caption := 'IMPRIMIR FICHA';
+  btnImprimirFicha.SetBounds(210, 430, 105, 30);
 
+  // Panel de estadísticas (a la derecha de los botones)
   pnlEstadisticas := TPanel.Create(Self);
-  pnlEstadisticas.Parent := pnlBusqueda;
-  pnlEstadisticas.SetBounds(760, 10, 360, 40);
+  pnlEstadisticas.Parent := Self;
+  pnlEstadisticas.SetBounds(330, 410, 280, 50);
   pnlEstadisticas.BevelOuter := bvNone;
-  pnlEstadisticas.Color := $00EDF3F8;
+  pnlEstadisticas.Color := $00F3F3F3;
   pnlEstadisticas.ParentBackground := False;
 
   lblContadorTotal := TLabel.Create(pnlEstadisticas);
   lblContadorTotal.Parent := pnlEstadisticas;
-  lblContadorTotal.SetBounds(10, 10, 100, 20);
+  lblContadorTotal.SetBounds(10, 15, 80, 20);
   lblContadorTotal.Font.Style := [fsBold];
-  lblContadorTotal.Font.Color := $00303B52;
   lblContadorTotal.Caption := 'Total: 0';
 
   lblContadorReparar := TLabel.Create(pnlEstadisticas);
   lblContadorReparar.Parent := pnlEstadisticas;
-  lblContadorReparar.SetBounds(120, 10, 100, 20);
+  lblContadorReparar.SetBounds(100, 15, 90, 20);
   lblContadorReparar.Font.Color := clRed;
   lblContadorReparar.Caption := 'Reparar: 0';
 
   lblContadorNuevas := TLabel.Create(pnlEstadisticas);
   lblContadorNuevas.Parent := pnlEstadisticas;
-  lblContadorNuevas.SetBounds(245, 10, 90, 20);
+  lblContadorNuevas.SetBounds(200, 15, 80, 20);
   lblContadorNuevas.Font.Color := $00804000;
   lblContadorNuevas.Caption := 'Nuevas: 0';
 
   { 5. BUSCADOR Y EXPORTAR }
-  lblBuscar := TLabel.Create(Self); lblBuscar.Parent := pnlBusqueda;
-  lblBuscar.Caption := 'Filtrar por nombre o referencia';
-  lblBuscar.Font.Style := [fsBold];
-  lblBuscar.Font.Color := $00404B5A;
-  lblBuscar.SetBounds(16, 8, 260, 22);
+  lblBuscar := TLabel.Create(Self); lblBuscar.Parent := Self;
+  lblBuscar.Caption := 'Filtrar nombre o Ref:';
+  lblBuscar.SetBounds(20, 610, 140, 20);
 
-  edtBuscar := TEdit.Create(Self); edtBuscar.Parent := pnlBusqueda;
-  edtBuscar.SetBounds(16, 30, 360, 30);
-  edtBuscar.Ctl3D := False;
+  edtBuscar := TEdit.Create(Self); edtBuscar.Parent := Self;
+  edtBuscar.SetBounds(160, 608, 180, 25);
 
-  btnExportar := TButton.Create(Self); btnExportar.Parent := pnlBusqueda;
+  btnExportar := TButton.Create(Self); btnExportar.Parent := Self;
   btnExportar.Caption := 'Exportar a Excel';
-  btnExportar.SetBounds(392, 29, 160, 32);
-  btnExportar.Font.Style := [fsBold];
+  btnExportar.SetBounds(350, 608, 150, 25);
 
   { 6. GRID Y FOTOS }
   gridPiezas := TDBGrid.Create(Self);
   gridPiezas.Parent := Self;
   gridPiezas.DataSource := dsPiezas;
-  gridPiezas.SetBounds(20, 896, 1140, 132);
+  gridPiezas.SetBounds(20, 645, 600, 180);
   gridPiezas.Options := gridPiezas.Options + [dgRowSelect];
   gridPiezas.ReadOnly := True;
-  gridPiezas.TitleFont.Style := [fsBold];
-  gridPiezas.Font.Name := 'Segoe UI';
-  gridPiezas.Font.Size := 9;
-  gridPiezas.Ctl3D := False;
-  gridPiezas.Color := $00FCFCFC;
-  gridPiezas.FixedColor := $00E7EEF7;
-  gridPiezas.DrawingStyle := gdsGradient;
 
-  imgFoto1 := TImage.Create(Self); imgFoto1.Parent := pnlFotos;
-  imgFoto1.SetBounds(20, 20, 720, 240);
+  imgFoto1 := TImage.Create(Self); imgFoto1.Parent := Self;
+  imgFoto1.SetBounds(320, 40, 280, 180);
   imgFoto1.Proportional := True; imgFoto1.Stretch := True; imgFoto1.Center := True;
 
-  btnCargarFoto := TButton.Create(Self); btnCargarFoto.Parent := pnlFotos;
+  btnCargarFoto := TButton.Create(Self); btnCargarFoto.Parent := Self;
   btnCargarFoto.Caption := 'Cargar Foto 1';
-  btnCargarFoto.SetBounds(20, 272, 720, 34);
+  btnCargarFoto.SetBounds(320, 225, 280, 25);
   btnCargarFoto.Tag := 1;
-  btnCargarFoto.Font.Style := [fsBold];
 
-  imgFoto2 := TImage.Create(Self); imgFoto2.Parent := pnlFotos;
-  imgFoto2.SetBounds(20, 326, 350, 104);
+  imgFoto2 := TImage.Create(Self); imgFoto2.Parent := Self;
+  imgFoto2.SetBounds(320, 265, 135, 100);
   imgFoto2.Proportional := True; imgFoto2.Stretch := True;
 
-  btnCargarFoto2 := TButton.Create(Self); btnCargarFoto2.Parent := pnlFotos;
+  btnCargarFoto2 := TButton.Create(Self); btnCargarFoto2.Parent := Self;
   btnCargarFoto2.Caption := 'Foto 2';
-  btnCargarFoto2.SetBounds(20, 436, 350, 32);
+  btnCargarFoto2.SetBounds(320, 370, 135, 25);
   btnCargarFoto2.Tag := 2;
-  btnCargarFoto2.Font.Style := [fsBold];
 
   btnAyuda := TButton.Create(Self);
-  btnAyuda.Parent := pnlCabecera;
-  btnAyuda.Caption := 'AYUDA / GUÍA';
-  btnAyuda.SetBounds(1000, 24, 160, 38);
+  btnAyuda.Parent := Self;
+  btnAyuda.Caption := '❓ AYUDA / GUÍA';
+  btnAyuda.SetBounds(500, 10, 120, 30);
   btnAyuda.OnClick := btnAyudaClick;
-  btnAyuda.Font.Style := [fsBold];
 
-  btnResumen := TButton.Create(Self);
-  btnResumen.Parent := pnlCabecera;
-  btnResumen.Caption := 'RESUMEN';
-  btnResumen.SetBounds(838, 24, 150, 38);
-  btnResumen.Font.Style := [fsBold];
-
-  imgFoto3 := TImage.Create(Self); imgFoto3.Parent := pnlFotos;
-  imgFoto3.SetBounds(390, 326, 350, 104);
+  imgFoto3 := TImage.Create(Self); imgFoto3.Parent := Self;
+  imgFoto3.SetBounds(465, 265, 135, 100);
   imgFoto3.Proportional := True; imgFoto3.Stretch := True;
 
   // --- Configuramos la Foto 1 ---
@@ -498,17 +284,15 @@ begin
   imgFoto3.Enabled := True;
   imgFoto3.OnDblClick := imgFotoDblClick;
 
-  btnCargarFoto3 := TButton.Create(Self); btnCargarFoto3.Parent := pnlFotos;
+  btnCargarFoto3 := TButton.Create(Self); btnCargarFoto3.Parent := Self;
   btnCargarFoto3.Caption := 'Foto 3';
-  btnCargarFoto3.SetBounds(390, 436, 350, 32);
+  btnCargarFoto3.SetBounds(465, 370, 135, 25);
   btnCargarFoto3.Tag := 3;
-  btnCargarFoto3.Font.Style := [fsBold];
 
   btnCerrarSesion := TButton.Create(Self); btnCerrarSesion.Parent := Self;
   btnCerrarSesion.Caption := 'Cambiar Usuario';
-  btnCerrarSesion.SetBounds(970, 1032, 190, 36);
+  btnCerrarSesion.SetBounds(450, 815, 170, 30);
   btnCerrarSesion.Cursor := crHandPoint;
-  btnCerrarSesion.Font.Style := [fsBold];
 
   { 7. ASIGNACIÓN DE EVENTOS }
   btnGuardar.OnClick := btnGuardarClick;
@@ -522,16 +306,12 @@ begin
   btnExportar.OnClick := btnExportarClick;
   btnImprimirFicha.OnClick := btnImprimirFichaClick;
   btnCerrarSesion.OnClick := btnCerrarSesionClick;
-  btnResumen.OnClick := btnResumenClick;
   edtBuscar.OnChange := edtBuscarChange;
   gridPiezas.OnDblClick := gridPiezasDblClick;
 
   imgFoto1.OnDblClick := imgFotoDblClick;
   imgFoto2.OnDblClick := imgFotoDblClick;
   imgFoto3.OnDblClick := imgFotoDblClick;
-
-  CalcularGarantia;
-  ActualizarAvisoStock;
 end;
 
 
@@ -545,9 +325,6 @@ qryConsulta.SQL.Text :=
     'CAST(Nombre AS VARCHAR(100)) as Nombre, ' +
     'CAST(Referencia AS VARCHAR(50)) as Referencia, ' +
     'CAST(Medidas AS VARCHAR(50)) as Medidas, ' +
-    'CAST(Ubicacion AS VARCHAR(100)) as Ubicacion, ' +
-    'Cantidad, ' +
-    'StockMinimo, ' +
     'CAST(Estado AS VARCHAR(50)) as Estado, ' +
     'CAST(Proveedor AS VARCHAR(100)) as Proveedor, ' +
     'FechaCompra, '  +
@@ -567,93 +344,78 @@ end;
 procedure TFormPiezas.btnGuardarClick(Sender: TObject);
 var
   Query: TFDQuery;
-  Nombre, Referencia, Medidas, Ubicacion, Estado, Proveedor, Observaciones: string;
-  Cantidad, StockMinimo: Integer;
-  EsAlta: Boolean;
-  DetallesHistorial: string;
+  MS1, MS2, MS3: TMemoryStream;
 begin
-  if not ValidarDatosPieza then Exit;
-
-  Nombre := TextoNormalizado(edtNombre.Text);
-  Referencia := TextoNormalizado(edtReferencia.Text);
-  Medidas := TextoNormalizado(edtMedidas.Text);
-  Ubicacion := TextoNormalizado(edtUbicacion.Text);
-  Estado := TextoNormalizado(cmbEstado.Text);
-  Proveedor := TextoNormalizado(cmbProveedor.Text);
-  Observaciones := Trim(memoObservaciones.Text);
-  Cantidad := StrToInt(TextoNormalizado(edtCantidad.Text));
-  StockMinimo := StrToInt(TextoNormalizado(edtStockMinimo.Text));
+  // 1. Validación rápida
+  if (Trim(edtNombre.Text) = '') or (Trim(edtReferencia.Text) = '') then
+  begin
+    ShowMessage('El nombre y la referencia son obligatorios');
+    Exit;
+  end;
 
   Query := TFDQuery.Create(nil);
   try
     Query.Connection := dmDatos.Conexion;
-    EsAlta := FIDSeleccionado = 0;
 
-    Query.SQL.Text :=
-      'SELECT ' +
-      '  COALESCE(SUM(CASE WHEN LOWER(TRIM(Nombre)) = LOWER(TRIM(:n)) THEN 1 ELSE 0 END), 0) AS DupNombre, ' +
-      '  COALESCE(SUM(CASE WHEN LOWER(TRIM(Referencia)) = LOWER(TRIM(:ref)) THEN 1 ELSE 0 END), 0) AS DupReferencia ' +
-      'FROM Piezas WHERE ID <> :id';
-    Query.ParamByName('n').AsString := Nombre;
-    Query.ParamByName('ref').AsString := Referencia;
+    // 2. COMPROBACIÓN DE DUPLICADOS (Antes de crear Streams para ahorrar memoria)
+    Query.SQL.Text := 'SELECT COUNT(*) FROM Piezas WHERE (Nombre = :n OR Referencia = :ref) AND ID <> :id';
+    Query.ParamByName('n').AsString := Trim(edtNombre.Text);
+    Query.ParamByName('ref').AsString := Trim(edtReferencia.Text);
     Query.ParamByName('id').AsInteger := FIDSeleccionado;
     Query.Open;
 
-    if Query.FieldByName('DupNombre').AsInteger > 0 then
+    if Query.Fields[0].AsInteger > 0 then
     begin
-      ShowMessage('Ya existe otra pieza con ese nombre.');
-      edtNombre.SetFocus;
-      Exit;
+      ShowMessage('Error: Ya existe otra pieza con ese Nombre o Referencia.');
+      Exit; // Aquí el 'finally' sí se ejecutará porque estamos dentro del bloque try
     end;
 
-    if Query.FieldByName('DupReferencia').AsInteger > 0 then
-    begin
-      ShowMessage('Ya existe otra pieza con esa referencia.');
-      edtReferencia.SetFocus;
-      Exit;
+    // 3. PROCESAR IMÁGENES (Ahora sí creamos los streams)
+    MS1 := TMemoryStream.Create;
+    MS2 := TMemoryStream.Create;
+    MS3 := TMemoryStream.Create;
+    try
+       if (imgFoto1.Picture.Graphic <> nil) then imgFoto1.Picture.Graphic.SaveToStream(MS1);
+       if (imgFoto2.Picture.Graphic <> nil) then imgFoto2.Picture.Graphic.SaveToStream(MS2);
+       if (imgFoto3.Picture.Graphic <> nil) then imgFoto3.Picture.Graphic.SaveToStream(MS3);
+       MS1.Position := 0; MS2.Position := 0; MS3.Position := 0;
+
+      // 4. PREPARAR SQL (Unificado a FechaCompra)
+       if FIDSeleccionado = 0 then
+         Query.SQL.Text := 'INSERT INTO Piezas (Nombre, Referencia, Medidas, Estado, Proveedor, Observaciones, Foto1, Foto2, Foto3, FechaCompra) ' +
+                           'VALUES (:n, :ref, :m, :e, :p, :o, :f1, :f2, :f3, :fec)'
+       else
+         Query.SQL.Text := 'UPDATE Piezas SET Nombre=:n, Referencia=:ref, Medidas=:m, Estado=:e, Proveedor=:p, ' +
+                           'Observaciones=:o, Foto1=:f1, Foto2=:f2, Foto3=:f3, FechaCompra=:fec WHERE ID=:id';
+
+       // 5. PARÁMETROS
+       Query.ParamByName('n').AsString := edtNombre.Text;
+       Query.ParamByName('ref').AsString := edtReferencia.Text;
+       Query.ParamByName('m').AsString := edtMedidas.Text;
+       Query.ParamByName('e').AsString := cmbEstado.Text;
+       Query.ParamByName('p').AsString := cmbProveedor.Text;
+       Query.ParamByName('o').AsString := memoObservaciones.Text;
+       Query.ParamByName('f1').LoadFromStream(MS1, ftBlob);
+       Query.ParamByName('f2').LoadFromStream(MS2, ftBlob);
+       Query.ParamByName('f3').LoadFromStream(MS3, ftBlob);
+
+       // Pasamos la fecha que el usuario haya elegido en el calendario
+       Query.ParamByName('fec').AsDateTime := dtpFechaCompra.Date;
+
+       if FIDSeleccionado > 0 then
+         Query.ParamByName('id').AsInteger := FIDSeleccionado;
+
+       Query.ExecSQL;
+
+       ActualizarContadores;
+       ShowMessage('¡Cambios guardados con éxito!');
+       btnLimpiarClick(nil);
+       RefrescarTabla;
+    finally
+       MS1.Free;
+       MS2.Free;
+       MS3.Free;
     end;
-
-    Query.Close;
-
-    if FIDSeleccionado = 0 then
-      Query.SQL.Text := 'INSERT INTO Piezas (Nombre, Referencia, Medidas, Ubicacion, Cantidad, StockMinimo, Estado, Proveedor, Observaciones, Foto1, Foto2, Foto3, FechaCompra) ' +
-                        'VALUES (:n, :ref, :m, :ubi, :cant, :stock, :e, :p, :o, :f1, :f2, :f3, :fec)'
-    else
-      Query.SQL.Text := 'UPDATE Piezas SET Nombre=:n, Referencia=:ref, Medidas=:m, Ubicacion=:ubi, Cantidad=:cant, StockMinimo=:stock, Estado=:e, Proveedor=:p, ' +
-                        'Observaciones=:o, Foto1=:f1, Foto2=:f2, Foto3=:f3, FechaCompra=:fec WHERE ID=:id';
-
-    Query.ParamByName('n').AsString := Nombre;
-    Query.ParamByName('ref').AsString := Referencia;
-    Query.ParamByName('m').AsString := Medidas;
-    Query.ParamByName('ubi').AsString := Ubicacion;
-    Query.ParamByName('cant').AsInteger := Cantidad;
-    Query.ParamByName('stock').AsInteger := StockMinimo;
-    Query.ParamByName('e').AsString := Estado;
-    Query.ParamByName('p').AsString := Proveedor;
-    Query.ParamByName('o').AsString := Observaciones;
-    CargarBlobDesdeImagen(imgFoto1, Query.ParamByName('f1'));
-    CargarBlobDesdeImagen(imgFoto2, Query.ParamByName('f2'));
-    CargarBlobDesdeImagen(imgFoto3, Query.ParamByName('f3'));
-    Query.ParamByName('fec').AsDateTime := dtpFechaCompra.Date;
-
-    if FIDSeleccionado > 0 then
-      Query.ParamByName('id').AsInteger := FIDSeleccionado;
-
-    Query.ExecSQL;
-
-    if EsAlta then
-      FIDSeleccionado := dmDatos.Conexion.ExecSQLScalar('SELECT last_insert_rowid()');
-
-    DetallesHistorial := ConstruirResumenPieza;
-    if EsAlta then
-      RegistrarHistorialPieza('ALTA', 'Pieza creada. ' + DetallesHistorial)
-    else
-      RegistrarHistorialPieza('MODIFICACION', 'Pieza actualizada. ' + DetallesHistorial);
-
-    ActualizarContadores;
-    ShowMessage('¡Cambios guardados con éxito!');
-    LimpiarFormulario;
-    RefrescarTabla;
   finally
     Query.Free;
   end;
@@ -672,9 +434,6 @@ begin
   edtNombre.Text := qryConsulta.FieldByName('Nombre').AsString;
   edtReferencia.Text := qryConsulta.FieldByName('Referencia').AsString;
   edtMedidas.Text := qryConsulta.FieldByName('Medidas').AsString;
-  edtUbicacion.Text := qryConsulta.FieldByName('Ubicacion').AsString;
-  edtCantidad.Text := qryConsulta.FieldByName('Cantidad').AsString;
-  edtStockMinimo.Text := qryConsulta.FieldByName('StockMinimo').AsString;
 
  // --- 3. Posicionar los Combos ---
   // Usamos IndexOf para forzar la selección si el texto existe en la lista
@@ -705,7 +464,6 @@ begin
     dtpFechaCompra.Date := qryConsulta.FieldByName('FechaCompra').AsDateTime;
 
   CalcularGarantia; // Esto hace que el aviso de colorines salga al momento
-  ActualizarAvisoStock;
 end;
 
 
@@ -734,13 +492,7 @@ begin
     else Exit;
   end;
   OD := TOpenDialog.Create(Self);
-  try
-    OD.Filter := 'Imágenes|*.bmp;*.jpg;*.jpeg;*.png';
-    if OD.Execute then
-      Img.Picture.LoadFromFile(OD.FileName);
-  finally
-    OD.Free;
-  end;
+  try if OD.Execute then Img.Picture.LoadFromFile(OD.FileName); finally OD.Free; end;
 end;
 
 procedure TFormPiezas.btnAbrirProveedoresClick(Sender: TObject);
@@ -751,7 +503,7 @@ begin
     F.ShowModal;
   finally
     F.Free;
-    CargarProveedores;
+    CargarProveedores; // Usamos este que es el que tienes implementado abajo
   end;
 end;
 
@@ -764,68 +516,15 @@ begin
   // 2. Aplicamos la seguridad según el usuario que hizo login
   AplicarPermisos;
 
-  // 3. Actualizamos los contadores para que no salgan a cero
+  // 3. ¡NUEVO! Actualizamos los contadores para que no salgan a cero
   ActualizarContadores;
 end;
 
-procedure TFormPiezas.btnVerHistorialClick(Sender: TObject);
-begin
-  if qryConsulta.IsEmpty then
-  begin
-    ShowMessage('Selecciona una pieza primero.');
-    Exit;
-  end;
-
-  VerHistorial(qryConsulta.FieldByName('ID').AsInteger);
-end;
+procedure TFormPiezas.btnVerHistorialClick(Sender: TObject); begin VerHistorial(qryConsulta.FieldByName('ID').AsInteger); end;
 
 procedure TFormPiezas.VerHistorial(IDPieza: Integer);
-var
-  QryHistorial: TFDQuery;
-  FormHistorial: TForm;
-  MemoHistorial: TMemo;
 begin
-  QryHistorial := TFDQuery.Create(nil);
-  FormHistorial := TForm.Create(nil);
-  try
-    QryHistorial.Connection := dmDatos.Conexion;
-    QryHistorial.SQL.Text :=
-      'SELECT Fecha, Tipo, Detalles ' +
-      'FROM Historial ' +
-      'WHERE ID_Pieza = :id ' +
-      'ORDER BY Fecha DESC, ID DESC';
-    QryHistorial.ParamByName('id').AsInteger := IDPieza;
-    QryHistorial.Open;
-
-    FormHistorial.Caption := 'Historial de la pieza';
-    FormHistorial.Width := 700;
-    FormHistorial.Height := 450;
-    FormHistorial.Position := poScreenCenter;
-
-    MemoHistorial := TMemo.Create(FormHistorial);
-    MemoHistorial.Parent := FormHistorial;
-    MemoHistorial.Align := alClient;
-    MemoHistorial.ReadOnly := True;
-    MemoHistorial.ScrollBars := ssVertical;
-
-    if QryHistorial.IsEmpty then
-      MemoHistorial.Lines.Add('No hay movimientos registrados para esta pieza.')
-    else
-      while not QryHistorial.Eof do
-      begin
-        MemoHistorial.Lines.Add(
-          FormatDateTime('dd/mm/yyyy hh:nn', QryHistorial.FieldByName('Fecha').AsDateTime) +
-          ' | ' + QryHistorial.FieldByName('Tipo').AsString);
-        MemoHistorial.Lines.Add(QryHistorial.FieldByName('Detalles').AsString);
-        MemoHistorial.Lines.Add(StringOfChar('-', 70));
-        QryHistorial.Next;
-      end;
-
-    FormHistorial.ShowModal;
-  finally
-    QryHistorial.Free;
-    FormHistorial.Free;
-  end;
+  ShowMessage('Abriendo historial de la pieza ID: ' + IntToStr(IDPieza));
 end;
 
 procedure TFormPiezas.btnBorrarClick(Sender: TObject);
@@ -849,12 +548,20 @@ begin
       Query.SQL.Text := 'DELETE FROM Piezas WHERE ID = :id';
       Query.ParamByName('id').AsInteger := FIDSeleccionado;
       Query.ExecSQL;
-      RegistrarHistorialPieza('BAJA', 'Pieza eliminada. ' + ConstruirResumenPieza);
 
       ShowMessage('Pieza eliminada correctamente.');
       ActualizarContadores;
 
-      LimpiarFormulario;
+      // 3. Limpiamos todo como si fuera una pieza nueva
+      FIDSeleccionado := 0;
+      btnGuardar.Caption := 'GUARDAR';
+      edtNombre.Clear;
+      edtMedidas.Clear;
+      memoObservaciones.Clear;
+      imgFoto1.Picture := nil;
+      imgFoto2.Picture := nil;
+      imgFoto3.Picture := nil;
+
       RefrescarTabla; // Actualizamos el Grid
     finally
       Query.Free;
@@ -864,8 +571,34 @@ end;
 
 procedure TFormPiezas.btnLimpiarClick(Sender: TObject);
 begin
-  if not ConfirmarLimpiarFormulario then Exit;
-  LimpiarFormulario;
+  // 1. Resetear el ID de control (Vuelve a modo "INSERTAR")
+  FIDSeleccionado := 0;
+
+  // 2. Cambiar el texto del botón
+  btnGuardar.Caption := 'GUARDAR';
+
+  // 3. Limpiar todos los cuadros de texto
+  edtNombre.Clear;
+  edtReferencia.Clear;
+  edtMedidas.Clear;
+  memoObservaciones.Clear;
+
+  // 4. Limpiar las imágenes
+  imgFoto1.Picture := nil;
+  imgFoto2.Picture := nil;
+  imgFoto3.Picture := nil;
+
+  // 5. Resetear los desplegables (Combos)
+  cmbEstado.ItemIndex := -1;
+
+  // 6. RECARGAR PROVEEDORES
+  // Esto asegura que si diste de alta un proveedor en la otra ventana,
+  // aparezca aquí inmediatamente al darle a "Nuevo".
+  CargarProveedores;
+  cmbProveedor.ItemIndex := -1;
+
+  // Opcional: Poner el cursor en el nombre para empezar a escribir rápido
+  edtNombre.SetFocus;
 end;
 
 
@@ -904,8 +637,7 @@ begin
   // --- VISIBILIDAD DE BOTONES ---
   btnGuardar.Visible := EsAdmin;
   btnBorrar.Visible  := EsAdmin;
-  btnLimpiar.Visible := True;
-  btnLimpiar.Enabled := True;
+  btnLimpiar.Visible := EsAdmin;
   // El botón de cerrar sesión SIEMPRE debe ser visible
   btnCerrarSesion.Visible := True;
 
@@ -931,33 +663,21 @@ begin
     Self.Caption := 'Almacén - [MODO LECTURA]';
 end;
 
-
+// --- ESTE ES EL PROCEDIMIENTO QUE ESTABA FUERA DE SITIO ---
 procedure TFormPiezas.btnCerrarSesionClick(Sender: TObject);
-var
-  LoginForm: TFormLogin;
 begin
-  if FormularioTieneCambios then
-    if MessageDlg('Hay datos sin guardar en la ficha actual. ¿Deseas descartarlos y cerrar sesión?',
-      mtConfirmation, [mbYes, mbNo], 0) <> mrYes then
-      Exit;
-
   if MessageDlg('¿Desea cerrar la sesión actual?', mtConfirmation, [mbYes, mbNo], 0) = mrYes then
   begin
     Self.Hide;
-    LoginForm := TFormLogin.Create(nil);
-    try
-      if LoginForm.ShowModal = mrOk then
-      begin
-        LimpiarFormulario;
-        AplicarPermisos;
-        RefrescarTabla;
-        Self.Show;
-      end
-      else
-        Application.Terminate;
-    finally
-      LoginForm.Free;
-    end;
+    // Creamos el login. Si el login devuelve mrOk (usuario correcto), volvemos.
+    if TFormLogin.Create(nil).ShowModal = mrOk then
+    begin
+      AplicarPermisos;
+      RefrescarTabla;
+      Self.Show;
+    end
+    else
+      Application.Terminate;
   end;
 end;
 
@@ -972,8 +692,8 @@ begin
   try
     qry.Connection := dmDatos.Conexion;
 
-
-    // para contar por estados en una sola pasada.
+    // Esta consulta es mucho más robusta:
+    // Cuenta el total y usa SUM(CASE...) para contar por estados en una sola pasada.
     // Usamos COALESCE para que si no hay nada, devuelva 0 en vez de "vacío".
     qry.SQL.Text :=
       'SELECT ' +
@@ -1002,53 +722,63 @@ procedure TFormPiezas.btnExportarClick(Sender: TObject);
 var
   Lista: TStringList;
   Linea: string;
+  SaveDialog: TSaveDialog;
 begin
+  if qryConsulta.IsEmpty then
+  begin
+    ShowMessage('No hay datos para exportar.');
+    Exit;
+  end;
+
+  SaveDialog := TSaveDialog.Create(Self);
   Lista := TStringList.Create;
   try
-    Lista.Add('ID;Nombre;Referencia;Ubicacion;Cantidad;Estado'); // Cabecera
-    qryConsulta.First;
-    while not qryConsulta.Eof do
+    SaveDialog.Filter := 'Archivo CSV (*.csv)|*.csv';
+    SaveDialog.FileName := 'Inventario_Piezas.csv';
+
+    if SaveDialog.Execute then
     begin
-      Linea := qryConsulta.FieldByName('ID').AsString + ';' +
-               qryConsulta.FieldByName('Nombre').AsString + ';' +
-               qryConsulta.FieldByName('Referencia').AsString + ';' +
-               qryConsulta.FieldByName('Ubicacion').AsString + ';' +
-               qryConsulta.FieldByName('Cantidad').AsString + ';' +
-               qryConsulta.FieldByName('Estado').AsString;
-      Lista.Add(Linea);
-      qryConsulta.Next;
+      // 1. Crear la cabecera (los títulos de las columnas)
+      Lista.Add('ID;Nombre;Referencia;Medidas;Estado;Proveedor');
+
+      // 2. Recorrer los datos
+      qryConsulta.First;
+      while not qryConsulta.Eof do
+      begin
+        Linea := qryConsulta.FieldByName('ID').AsString + ';' +
+                 qryConsulta.FieldByName('Nombre').AsString + ';' +
+                 qryConsulta.FieldByName('Referencia').AsString + ';' +
+                 qryConsulta.FieldByName('Medidas').AsString + ';' +
+                 qryConsulta.FieldByName('Estado').AsString + ';' +
+                 qryConsulta.FieldByName('Proveedor').AsString;
+        Lista.Add(Linea);
+        qryConsulta.Next;
+      end;
+
+      // 3. Guardar el archivo
+      Lista.SaveToFile(SaveDialog.FileName, TEncoding.UTF8);
+
+      // --- NUEVO: Abrir automáticamente con el programa predeterminado (Excel) ---
+      if MessageDlg('¡Datos exportados! ¿Deseas abrir el archivo ahora?',
+                    mtConfirmation, [mbYes, mbNo], 0) = mrYes then
+      begin
+        // ShellExecute busca la aplicación asociada (Excel suele ser la dueña de .csv)
+        ShellExecute(Handle, 'open', PChar(SaveDialog.FileName), nil, nil, SW_SHOWNORMAL);
+      end;
     end;
-    Lista.SaveToFile(TPath.Combine(TPath.GetDocumentsPath, 'Inventario_Piezas.csv'));
-    ShowMessage('Archivo exportado a -Mis Documentos- como Inventario_Piezas.csv');
   finally
     Lista.Free;
+    SaveDialog.Free;
+    // Volvemos al principio de la tabla para no dejar al usuario en la última fila
+    qryConsulta.First;
   end;
 end;
+
 procedure TFormPiezas.btnImprimirFichaClick(Sender: TObject);
 var
-  PrintDialog: TPrintDialog;
-  Canvas: TCanvas;
-  MargenIzq, MargenDer, AnchoPagina, PosY, LineaAltura, BloqueAltura: Integer;
-  Columna2X, ColumnaAncho: Integer;
-  Obs: TStringList;
-  I, ImgTop, ImgAncho, ImgAlto, ImgGap: Integer;
-
-  procedure NuevaPaginaSiHaceFalta(AlturaNecesaria: Integer);
-  begin
-    if PosY + AlturaNecesaria > Printer.PageHeight - 120 then
-    begin
-      Printer.NewPage;
-      PosY := 100;
-    end;
-  end;
-
-  procedure DibujarLinea(const ETQ, VAL: string; X, Y: Integer);
-  begin
-    Canvas.Font.Style := [fsBold];
-    Canvas.TextOut(X, Y, ETQ);
-    Canvas.Font.Style := [];
-    Canvas.TextOut(X + 120, Y, VAL);
-  end;
+  HTML: TStringList;
+  RutaArchivo, RutaF1, RutaF2, RutaF3: string;
+  BaseRuta: string;
 begin
   if FIDSeleccionado = 0 then
   begin
@@ -1056,305 +786,83 @@ begin
     Exit;
   end;
 
-  PrintDialog := TPrintDialog.Create(nil);
-  Obs := TStringList.Create;
+  HTML := TStringList.Create;
   try
-    PrintDialog.Options := [poWarning, poHelp];
-    if not PrintDialog.Execute then
-      Exit;
+    BaseRuta := ExtractFilePath(ParamStr(0));
+    RutaF1 := ''; RutaF2 := ''; RutaF3 := '';
 
-    Printer.Title := 'Ficha pieza #' + IntToStr(FIDSeleccionado);
-    Printer.BeginDoc;
-    try
-      Canvas := Printer.Canvas;
-      MargenIzq := 100;
-      MargenDer := 100;
-      AnchoPagina := Printer.PageWidth - MargenIzq - MargenDer;
-      Columna2X := MargenIzq + (AnchoPagina div 2);
-      ColumnaAncho := (AnchoPagina div 2) - 10;
-
-      Canvas.Font.Name := 'Segoe UI';
-      Canvas.Font.Size := 11;
-      LineaAltura := Canvas.TextHeight('Ag') + 6;
-      PosY := 100;
-
-      Canvas.Font.Style := [fsBold];
-      Canvas.Font.Size := 16;
-      Canvas.TextOut(MargenIzq, PosY, 'INFORME TECNICO DE PIEZA');
-      Canvas.Font.Size := 11;
-      Canvas.TextOut(Printer.PageWidth - 220, PosY + 4, 'ID: ' + IntToStr(FIDSeleccionado));
-      Inc(PosY, 42);
-      Canvas.MoveTo(MargenIzq, PosY);
-      Canvas.LineTo(Printer.PageWidth - MargenDer, PosY);
-      Inc(PosY, 20);
-
-      DibujarLinea('Nombre:', edtNombre.Text, MargenIzq, PosY);
-      DibujarLinea('Referencia:', edtReferencia.Text, Columna2X, PosY);
-      Inc(PosY, LineaAltura);
-      DibujarLinea('Estado:', cmbEstado.Text, MargenIzq, PosY);
-      DibujarLinea('Proveedor:', cmbProveedor.Text, Columna2X, PosY);
-      Inc(PosY, LineaAltura);
-      DibujarLinea('Medidas:', edtMedidas.Text, MargenIzq, PosY);
-      DibujarLinea('Ubicacion:', edtUbicacion.Text, Columna2X, PosY);
-      Inc(PosY, LineaAltura);
-      DibujarLinea('Cantidad:', edtCantidad.Text, MargenIzq, PosY);
-      DibujarLinea('Stock minimo:', edtStockMinimo.Text, Columna2X, PosY);
-      Inc(PosY, LineaAltura + 8);
-
-      Canvas.Font.Style := [fsBold];
-      Canvas.TextOut(MargenIzq, PosY, 'Observaciones:');
-      Canvas.Font.Style := [];
-      Inc(PosY, LineaAltura);
-
-      Obs.Assign(memoObservaciones.Lines);
-      if Obs.Count = 0 then
-        Obs.Add('(Sin observaciones)');
-
-      for I := 0 to Obs.Count - 1 do
-      begin
-        NuevaPaginaSiHaceFalta(LineaAltura);
-        Canvas.TextRect(
-          Rect(MargenIzq, PosY, Printer.PageWidth - MargenDer, PosY + LineaAltura),
-          MargenIzq, PosY, Obs[I]
-        );
-        Inc(PosY, LineaAltura);
-      end;
-
-      Inc(PosY, 14);
-      Canvas.Font.Style := [fsBold];
-      Canvas.TextOut(MargenIzq, PosY, 'Galeria de imagenes:');
-      Canvas.Font.Style := [];
-      Inc(PosY, LineaAltura);
-
-      ImgAncho := ColumnaAncho;
-      ImgAlto := 170;
-      ImgGap := 12;
-
-      if (imgFoto1.Picture.Graphic <> nil) and (not imgFoto1.Picture.Graphic.Empty) then
-      begin
-        NuevaPaginaSiHaceFalta(ImgAlto + 40);
-        ImgTop := PosY;
-        Canvas.TextOut(MargenIzq, ImgTop, 'Principal');
-        Canvas.Rectangle(MargenIzq, ImgTop + 20, MargenIzq + ImgAncho, ImgTop + 20 + ImgAlto);
-        Canvas.StretchDraw(Rect(MargenIzq + 2, ImgTop + 22, MargenIzq + ImgAncho - 2, ImgTop + 20 + ImgAlto - 2), imgFoto1.Picture.Graphic);
-        PosY := ImgTop + 20 + ImgAlto + ImgGap;
-      end;
-
-      if (imgFoto2.Picture.Graphic <> nil) and (not imgFoto2.Picture.Graphic.Empty) then
-      begin
-        NuevaPaginaSiHaceFalta(ImgAlto + 40);
-        ImgTop := PosY;
-        Canvas.TextOut(MargenIzq, ImgTop, 'Detalle 2');
-        Canvas.Rectangle(MargenIzq, ImgTop + 20, MargenIzq + ImgAncho, ImgTop + 20 + ImgAlto);
-        Canvas.StretchDraw(Rect(MargenIzq + 2, ImgTop + 22, MargenIzq + ImgAncho - 2, ImgTop + 20 + ImgAlto - 2), imgFoto2.Picture.Graphic);
-        PosY := ImgTop + 20 + ImgAlto + ImgGap;
-      end;
-
-      if (imgFoto3.Picture.Graphic <> nil) and (not imgFoto3.Picture.Graphic.Empty) then
-      begin
-        NuevaPaginaSiHaceFalta(ImgAlto + 40);
-        ImgTop := PosY;
-        Canvas.TextOut(MargenIzq, ImgTop, 'Detalle 3');
-        Canvas.Rectangle(MargenIzq, ImgTop + 20, MargenIzq + ImgAncho, ImgTop + 20 + ImgAlto);
-        Canvas.StretchDraw(Rect(MargenIzq + 2, ImgTop + 22, MargenIzq + ImgAncho - 2, ImgTop + 20 + ImgAlto - 2), imgFoto3.Picture.Graphic);
-      end;
-    finally
-      Printer.EndDoc;
+    // 1. Guardamos las fotos que NO estén vacías
+    if (imgFoto1.Picture.Graphic <> nil) and (not imgFoto1.Picture.Graphic.Empty) then
+    begin
+      RutaF1 := BaseRuta + 'temp_f1.jpg';
+      imgFoto1.Picture.SaveToFile(RutaF1);
     end;
+
+    if (imgFoto2.Picture.Graphic <> nil) and (not imgFoto2.Picture.Graphic.Empty) then
+    begin
+      RutaF2 := BaseRuta + 'temp_f2.jpg';
+      imgFoto2.Picture.SaveToFile(RutaF2);
+    end;
+
+    if (imgFoto3.Picture.Graphic <> nil) and (not imgFoto3.Picture.Graphic.Empty) then
+    begin
+      RutaF3 := BaseRuta + 'temp_f3.jpg';
+      imgFoto3.Picture.SaveToFile(RutaF3);
+    end;
+
+    // 2. Construcción del HTML
+    HTML.Add('<html><body style="font-family: Segoe UI, Arial; padding: 30px; color: #2C3E50;">');
+
+    // Título e ID
+    HTML.Add('<div style="border-bottom: 3px solid #2C3E50; margin-bottom: 20px; display: flex; justify-content: space-between;">');
+    HTML.Add('  <h1>INFORME TÉCNICO DE PIEZA</h1>');
+    HTML.Add('  <h2 style="color: #7F8C8D;">ID: ' + IntToStr(FIDSeleccionado) + '</h2>');
+    HTML.Add('</div>');
+
+    // Tabla de Datos
+    HTML.Add('<div style="background: #F4F7F6; padding: 20px; border-radius: 8px; margin-bottom: 20px;">');
+    HTML.Add('  <table style="width: 100%; font-size: 16px;">');
+    HTML.Add('    <tr><td><strong>Nombre:</strong> ' + edtNombre.Text + '</td><td><strong>Referencia:</strong> ' + edtReferencia.Text + '</td></tr>');
+    HTML.Add('    <tr><td><strong>Estado:</strong> ' + cmbEstado.Text + '</td><td><strong>Proveedor:</strong> ' + cmbProveedor.Text + '</td></tr>');
+    HTML.Add('    <tr><td><strong>Medidas:</strong> ' + edtMedidas.Text + '</td><td></td></tr>');
+    HTML.Add('  </table>');
+    HTML.Add('</div>');
+
+    // Observaciones
+    HTML.Add('<div style="margin-bottom: 20px;">');
+    HTML.Add('  <strong>Observaciones:</strong><br>');
+    HTML.Add('  <p style="background: #FFF; border: 1px solid #DDD; padding: 10px; min-height: 60px;">' +
+             StringReplace(memoObservaciones.Text, #13#10, '<br>', [rfReplaceAll]) + '</p>');
+    HTML.Add('</div>');
+
+    // --- SECCIÓN DE GALERÍA DE FOTOS ---
+    HTML.Add('<div style="margin-top: 30px;">');
+    HTML.Add('  <h3 style="border-bottom: 1px solid #CCC; padding-bottom: 5px;">Galería de Imágenes</h3>');
+    HTML.Add('  <div style="display: flex; flex-wrap: wrap; gap: 15px; justify-content: center; margin-top: 15px;">');
+
+    if RutaF1 <> '' then
+      HTML.Add('    <div style="text-align:center;"><img src="file:///' + RutaF1 + '" style="width: 250px; height: 180px; object-fit: cover; border: 2px solid #333; border-radius: 5px;"><br><b>Principal</b></div>');
+
+    if RutaF2 <> '' then
+      HTML.Add('    <div style="text-align:center;"><img src="file:///' + RutaF2 + '" style="width: 250px; height: 180px; object-fit: cover; border: 2px solid #333; border-radius: 5px;"><br><b>Detalle 2</b></div>');
+
+    if RutaF3 <> '' then
+      HTML.Add('    <div style="text-align:center;"><img src="file:///' + RutaF3 + '" style="width: 250px; height: 180px; object-fit: cover; border: 2px solid #333; border-radius: 5px;"><br><b>Detalle 3</b></div>');
+
+    HTML.Add('  </div>');
+    HTML.Add('</div>');
+
+    // Botón Imprimir
+    HTML.Add('<br><br><button onclick="window.print()" style="padding: 10px 20px; cursor: pointer;">Imprimir Documento</button>');
+    HTML.Add('</body></html>');
+
+    // 3. Guardar y abrir
+    RutaArchivo := BaseRuta + 'Ficha_Completa.html';
+    HTML.SaveToFile(RutaArchivo, TEncoding.UTF8);
+    ShellExecute(Handle, 'open', PChar(RutaArchivo), nil, nil, SW_SHOWNORMAL);
+
   finally
-    Obs.Free;
-    PrintDialog.Free;
-  end;
-end;
-
-procedure TFormPiezas.dtpFechaCompraChange(Sender: TObject);
-begin
-  CalcularGarantia;
-end;
-
-procedure TFormPiezas.edtStockChange(Sender: TObject);
-begin
-  ActualizarAvisoStock;
-end;
-
-procedure TFormPiezas.LimpiarFormulario;
-begin
-  FIDSeleccionado := 0;
-  btnGuardar.Caption := 'GUARDAR';
-  edtNombre.Clear;
-  edtReferencia.Clear;
-  edtMedidas.Clear;
-  edtUbicacion.Clear;
-  edtCantidad.Text := '1';
-  edtStockMinimo.Text := '0';
-  memoObservaciones.Clear;
-  imgFoto1.Picture := nil;
-  imgFoto2.Picture := nil;
-  imgFoto3.Picture := nil;
-  cmbEstado.ItemIndex := -1;
-  CargarProveedores;
-  cmbProveedor.ItemIndex := -1;
-  dtpFechaCompra.Date := Date;
-  CalcularGarantia;
-  ActualizarAvisoStock;
-  edtNombre.SetFocus;
-end;
-
-function TFormPiezas.ValidarDatosPieza: Boolean;
-var
-  Cantidad, StockMinimo: Integer;
-begin
-  Result := False;
-
-  if TextoNormalizado(edtNombre.Text) = '' then
-  begin
-    ShowMessage('El nombre de la pieza es obligatorio.');
-    edtNombre.SetFocus;
-    Exit;
-  end;
-
-  if TextoNormalizado(edtReferencia.Text) = '' then
-  begin
-    ShowMessage('La referencia es obligatoria.');
-    edtReferencia.SetFocus;
-    Exit;
-  end;
-
-  if TextoNormalizado(cmbEstado.Text) = '' then
-  begin
-    ShowMessage('Selecciona el estado de la pieza.');
-    cmbEstado.SetFocus;
-    Exit;
-  end;
-
-  if (Pos('REPARAR', UpperCase(TextoNormalizado(cmbEstado.Text))) > 0) and
-     (TextoNormalizado(cmbProveedor.Text) = '') then
-  begin
-    ShowMessage('Las piezas en reparación deben tener un proveedor asignado.');
-    cmbProveedor.SetFocus;
-    Exit;
-  end;
-
-  if dtpFechaCompra.Date > Date then
-  begin
-    ShowMessage('La fecha de compra o reparación no puede ser futura.');
-    dtpFechaCompra.SetFocus;
-    Exit;
-  end;
-
-  if not TryStrToInt(TextoNormalizado(edtCantidad.Text), Cantidad) then
-  begin
-    ShowMessage('La cantidad debe ser un número entero.');
-    edtCantidad.SetFocus;
-    Exit;
-  end;
-
-  if Cantidad < 0 then
-  begin
-    ShowMessage('La cantidad no puede ser negativa.');
-    edtCantidad.SetFocus;
-    Exit;
-  end;
-
-  if not TryStrToInt(TextoNormalizado(edtStockMinimo.Text), StockMinimo) then
-  begin
-    ShowMessage('El stock mínimo debe ser un número entero.');
-    edtStockMinimo.SetFocus;
-    Exit;
-  end;
-
-  if StockMinimo < 0 then
-  begin
-    ShowMessage('El stock mínimo no puede ser negativo.');
-    edtStockMinimo.SetFocus;
-    Exit;
-  end;
-
-  Result := True;
-end;
-
-function TFormPiezas.FormularioTieneCambios: Boolean;
-begin
-  Result :=
-    (FIDSeleccionado <> 0) or
-    (TextoNormalizado(edtNombre.Text) <> '') or
-    (TextoNormalizado(edtReferencia.Text) <> '') or
-    (TextoNormalizado(edtMedidas.Text) <> '') or
-    (TextoNormalizado(edtUbicacion.Text) <> '') or
-    (TextoNormalizado(edtCantidad.Text) <> '1') or
-    (TextoNormalizado(edtStockMinimo.Text) <> '0') or
-    (TextoNormalizado(cmbEstado.Text) <> '') or
-    (TextoNormalizado(cmbProveedor.Text) <> '') or
-    (Trim(memoObservaciones.Text) <> '') or
-    Assigned(imgFoto1.Picture.Graphic) or
-    Assigned(imgFoto2.Picture.Graphic) or
-    Assigned(imgFoto3.Picture.Graphic) or
-    (Trunc(dtpFechaCompra.Date) <> Trunc(Date));
-end;
-
-function TFormPiezas.ConfirmarLimpiarFormulario: Boolean;
-begin
-  if not FormularioTieneCambios then
-    Exit(True);
-
-  Result := MessageDlg('Se perderán los datos no guardados. ¿Quieres limpiar la ficha?',
-    mtConfirmation, [mbYes, mbNo], 0) = mrYes;
-end;
-
-procedure TFormPiezas.RegistrarHistorialPieza(const ATipo, ADetalles: string);
-var
-  Query: TFDQuery;
-begin
-  if FIDSeleccionado = 0 then Exit;
-
-  Query := TFDQuery.Create(nil);
-  try
-    Query.Connection := dmDatos.Conexion;
-    Query.SQL.Text :=
-      'INSERT INTO Historial (ID_Pieza, Tipo, Fecha, Detalles) ' +
-      'VALUES (:id, :tipo, :fecha, :detalles)';
-    Query.ParamByName('id').AsInteger := FIDSeleccionado;
-    Query.ParamByName('tipo').AsString := ATipo;
-    Query.ParamByName('fecha').AsDateTime := Now;
-    Query.ParamByName('detalles').AsString := ADetalles;
-    Query.ExecSQL;
-  finally
-    Query.Free;
-  end;
-end;
-
-function TFormPiezas.ConstruirResumenPieza: string;
-begin
-  Result :=
-    'Nombre: ' + TextoNormalizado(edtNombre.Text) + '; ' +
-    'Referencia: ' + TextoNormalizado(edtReferencia.Text) + '; ' +
-    'Ubicación: ' + TextoNormalizado(edtUbicacion.Text) + '; ' +
-    'Cantidad: ' + TextoNormalizado(edtCantidad.Text) + '; ' +
-    'Stock mínimo: ' + TextoNormalizado(edtStockMinimo.Text) + '; ' +
-    'Estado: ' + TextoNormalizado(cmbEstado.Text) + '; ' +
-    'Proveedor: ' + TextoNormalizado(cmbProveedor.Text) + '; ' +
-    'Fecha: ' + DateToStr(dtpFechaCompra.Date);
-end;
-
-procedure TFormPiezas.ActualizarAvisoStock;
-var
-  Cantidad, StockMinimo: Integer;
-begin
-  if not TryStrToInt(TextoNormalizado(edtCantidad.Text), Cantidad) then
-    Cantidad := 0;
-
-  if not TryStrToInt(TextoNormalizado(edtStockMinimo.Text), StockMinimo) then
-    StockMinimo := 0;
-
-  if Cantidad <= StockMinimo then
-  begin
-    lblAvisoStock.Caption := 'Stock bajo o al límite';
-    lblAvisoStock.Font.Color := clRed;
-  end
-  else
-  begin
-    lblAvisoStock.Caption := 'Stock correcto';
-    lblAvisoStock.Font.Color := clGreen;
+    HTML.Free;
   end;
 end;
 
@@ -1427,8 +935,8 @@ begin
   FormHelp := TForm.Create(nil);
   try
     FormHelp.Caption := 'Guía de Usuario - Sistema de Almacén';
-    FormHelp.Width := 760;
-    FormHelp.Height := 680;
+    FormHelp.Width := 550;
+    FormHelp.Height := 500;
     FormHelp.Position := poScreenCenter;
     FormHelp.Font.Name := 'Segoe UI';
 
@@ -1438,104 +946,28 @@ begin
     MemoHelp.ReadOnly := True;
     MemoHelp.ScrollBars := ssVertical;
     MemoHelp.Font.Size := 11;
-    MemoHelp.WantReturns := False;
-    MemoHelp.WordWrap := True;
 
     // Contenido del manual
-    MemoHelp.Lines.Add('MANUAL DE USO COMPLETO - GESTIÓN DE ALMACÉN');
-    MemoHelp.Lines.Add('==============================================================');
+    MemoHelp.Lines.Add(' MANUAL DE USUARIO RÁPIDO');
+    MemoHelp.Lines.Add('=================================');
     MemoHelp.Lines.Add('');
-    MemoHelp.Lines.Add('1) OBJETIVO DE LA APLICACIÓN');
-    MemoHelp.Lines.Add('   Esta aplicación permite registrar piezas, controlar stock,');
-    MemoHelp.Lines.Add('   vigilar garantías, gestionar proveedores y consultar historial.');
+    MemoHelp.Lines.Add('1. BÚSQUEDA: Use el cuadro "Filtrar" para buscar en tiempo real.');
     MemoHelp.Lines.Add('');
-    MemoHelp.Lines.Add('2) ACCESO Y PERMISOS');
-    MemoHelp.Lines.Add('   - ADMIN: puede crear, editar y borrar piezas/proveedores.');
-    MemoHelp.Lines.Add('   - USER: modo lectura (consulta y navegación).');
-    MemoHelp.Lines.Add('   - "Cambiar Usuario": cierra sesión y vuelve al login.');
+    MemoHelp.Lines.Add('2. FOTOS:');
+    MemoHelp.Lines.Add('   - DOBLE CLIC sobre una foto para verla en GRANDE.');
     MemoHelp.Lines.Add('');
-    MemoHelp.Lines.Add('3) FICHA DE PIEZA (PANEL IZQUIERDO)');
-    MemoHelp.Lines.Add('   Campos principales: Nombre, Referencia, Medidas, Ubicación,');
-    MemoHelp.Lines.Add('   Cantidad, Stock mínimo, Fecha compra/reparación, Estado,');
-    MemoHelp.Lines.Add('   Proveedor y Observaciones.');
-    MemoHelp.Lines.Add('   Reglas importantes:');
-    MemoHelp.Lines.Add('   - Nombre y Referencia son obligatorios y no duplicados.');
-    MemoHelp.Lines.Add('   - Cantidad y Stock mínimo deben ser enteros >= 0.');
-    MemoHelp.Lines.Add('   - La fecha no puede ser futura.');
-    MemoHelp.Lines.Add('   - Si el estado es "Reparar", debe tener proveedor asignado.');
+    MemoHelp.Lines.Add('3. GARANTÍAS (Semáforo):');
+    MemoHelp.Lines.Add('   - VERDE: En garantía.');
+    MemoHelp.Lines.Add('   - NARANJA: Quedan menos de 30 días.');
+    MemoHelp.Lines.Add('   - ROJO: Garantía caducada(En base a un año de duración, revisar factura del artículo de forma individual).');
     MemoHelp.Lines.Add('');
-    MemoHelp.Lines.Add('4) GUARDA / ACTUALIZA / BORRA');
-    MemoHelp.Lines.Add('   - Guardar: crea una pieza nueva o actualiza la seleccionada.');
-    MemoHelp.Lines.Add('   - Doble clic en la tabla inferior para cargar una pieza.');
-    MemoHelp.Lines.Add('   - Borrar: elimina la pieza seleccionada (con confirmación).');
-    MemoHelp.Lines.Add('   - Nuevo: limpia la ficha para empezar otra carga.');
-    MemoHelp.Lines.Add('   - Si hay datos sin guardar, la app pide confirmación.');
-    MemoHelp.Lines.Add('');
-    MemoHelp.Lines.Add('5) STOCK Y GARANTÍA (AVISOS EN LA FICHA)');
-    MemoHelp.Lines.Add('   Stock:');
-    MemoHelp.Lines.Add('   - "Stock bajo o al límite" cuando Cantidad <= Stock mínimo.');
-    MemoHelp.Lines.Add('   - "Stock correcto" cuando Cantidad > Stock mínimo.');
-    MemoHelp.Lines.Add('   Garantía (fecha + 1 año):');
-    MemoHelp.Lines.Add('   - EN GARANTÍA (verde).');
-    MemoHelp.Lines.Add('   - EXPIRA EN X DÍAS cuando quedan menos de 30 días.');
-    MemoHelp.Lines.Add('   - GARANTÍA CADUCADA cuando ya venció.');
-    MemoHelp.Lines.Add('');
-    MemoHelp.Lines.Add('6) FOTOS Y DOCUMENTACIÓN VISUAL');
-    MemoHelp.Lines.Add('   - Cargar Foto 1/2/3 para adjuntar imágenes de la pieza.');
-    MemoHelp.Lines.Add('   - Doble clic sobre una foto para verla ampliada.');
-    MemoHelp.Lines.Add('   - Las fotos quedan guardadas en la base de datos.');
-    MemoHelp.Lines.Add('');
-    MemoHelp.Lines.Add('7) TABLA INFERIOR, FILTRO Y CONTADORES');
-    MemoHelp.Lines.Add('   - "Filtrar por nombre o referencia" busca en tiempo real.');
-    MemoHelp.Lines.Add('   - Contadores muestran: Total, Reparar y Nuevas.');
-    MemoHelp.Lines.Add('   - Doble clic en una fila para editar la pieza.');
-    MemoHelp.Lines.Add('');
-    MemoHelp.Lines.Add('8) HISTORIAL DE MOVIMIENTOS');
-    MemoHelp.Lines.Add('   - Botón "Historial": muestra eventos de ALTA, MODIFICACIÓN y BAJA.');
-    MemoHelp.Lines.Add('   - Guarda fecha/hora y detalle resumido de cambios.');
-    MemoHelp.Lines.Add('');
-    MemoHelp.Lines.Add('9) PROVEEDORES');
-    MemoHelp.Lines.Add('   - Botón "Proveedor": abre la gestión de proveedores.');
-    MemoHelp.Lines.Add('   - Permite alta, edición, búsqueda y borrado (si no está en uso).');
-    MemoHelp.Lines.Add('   - Validaciones: nombre obligatorio, email y teléfono válidos.');
-    MemoHelp.Lines.Add('');
-    MemoHelp.Lines.Add('10) EXPORTAR E IMPRIMIR');
-    MemoHelp.Lines.Add('   - "Exportar a Excel": genera un CSV del inventario filtrado.');
-    MemoHelp.Lines.Add('   - "Imprimir": crea una ficha HTML con datos y galería de fotos.');
-    MemoHelp.Lines.Add('');
-    MemoHelp.Lines.Add('11) RESUMEN OPERATIVO');
-    MemoHelp.Lines.Add('   - Botón "RESUMEN" (cabecera): abre panel de alertas con:');
-    MemoHelp.Lines.Add('     a) Stock bajo o al límite.');
-    MemoHelp.Lines.Add('     b) Garantías próximas a vencer (30 días).');
-    MemoHelp.Lines.Add('     c) Piezas en reparación.');
-    MemoHelp.Lines.Add('   - Cada bloque indica su total y se actualiza al abrir.');
-    MemoHelp.Lines.Add('');
-    MemoHelp.Lines.Add('12) RESPALDO Y ESTABILIDAD');
-    MemoHelp.Lines.Add('   - Se crea backup automático diario de la base de datos.');
-    MemoHelp.Lines.Add('   - La base usa configuración para reducir bloqueos (database locked).');
-    MemoHelp.Lines.Add('');
-    MemoHelp.Lines.Add('SUGERENCIA DE USO DIARIO');
-    MemoHelp.Lines.Add('   1. Buscar o cargar pieza.');
-    MemoHelp.Lines.Add('   2. Actualizar cantidad/estado/proveedor.');
-    MemoHelp.Lines.Add('   3. Guardar cambios.');
-    MemoHelp.Lines.Add('   4. Revisar RESUMEN para priorizar acciones.');
-    MemoHelp.Lines.Add('   5. Consultar Historial y exportar cuando haga falta.');
+    MemoHelp.Lines.Add('4. DOCUMENTACIÓN:');
+    MemoHelp.Lines.Add('   - EXCEL: Exporta todo el inventario.');
+    MemoHelp.Lines.Add('   - IMPRIMIR: Genera informe técnico con fotos.');
 
     FormHelp.ShowModal;
   finally
     FormHelp.Free;
-  end;
-end;
-
-procedure TFormPiezas.btnResumenClick(Sender: TObject);
-var
-  FormResumen: TFormResumen;
-begin
-  FormResumen := TFormResumen.Create(Self);
-  try
-    FormResumen.ShowModal;
-  finally
-    FormResumen.Free;
   end;
 end;
 end.
