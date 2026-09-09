@@ -1,15 +1,30 @@
-﻿unit uFormProveedores;
+﻿                                unit uFormProveedores;
 
 interface
 
 uses
-  Winapi.Windows, Winapi.Messages, System.SysUtils, System.Variants, System.Classes,
-  Vcl.Graphics, Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls, Vcl.ExtCtrls,
-  Vcl.DBGrids, Data.DB, FireDAC.Comp.Client, uDM;
+  Winapi.Windows,
+  Winapi.Messages,
+  System.SysUtils,
+  System.Variants,
+  System.Classes,
+  Vcl.Graphics,
+  Vcl.Controls,
+  Vcl.Forms,
+  Vcl.Dialogs,
+  Vcl.StdCtrls,
+  Vcl.ExtCtrls,
+  Vcl.DBGrids,
+  Data.DB,
+  FireDAC.Comp.Client,
+  uDM;
 
 type
   TFormProveedores = class(TForm)
   private
+    { ID para controlar si estamos insertando (0) o editando (>0) }
+    FIDSeleccionado: Integer;
+
     { Componentes }
     edtNombre, edtDireccion, edtTelefono, edtMail, edtEspecialidad: TEdit;
     memoObservaciones: TMemo;
@@ -21,7 +36,7 @@ type
     procedure CrearComponentes;
     procedure RefrescarTabla;
     procedure btnGuardarClick(Sender: TObject);
-    procedure gridProveedoresDblClick(Sender: TObject); // Añadido aquí
+    procedure gridProveedoresDblClick(Sender: TObject);
   public
     constructor Create(AOwner: TComponent); override;
   end;
@@ -31,6 +46,9 @@ implementation
 constructor TFormProveedores.Create(AOwner: TComponent);
 begin
   inherited CreateNew(AOwner);
+
+  FIDSeleccionado := 0;
+
   CrearComponentes;
 end;
 
@@ -72,7 +90,7 @@ begin
   btnGuardar := TButton.Create(Self);
   btnGuardar.Parent := Self;
   btnGuardar.Caption := 'GUARDAR PROVEEDOR';
-  btnGuardar.SetBounds(20, 300, 150, 35);
+  btnGuardar.SetBounds(20, 300, 180, 35);
   btnGuardar.OnClick := btnGuardarClick;
 
   gridProveedores := TDBGrid.Create(Self);
@@ -81,7 +99,7 @@ begin
   gridProveedores.SetBounds(20, 350, 440, 230);
   gridProveedores.Options := gridProveedores.Options + [dgRowSelect];
   gridProveedores.ReadOnly := True;
-  gridProveedores.OnDblClick := gridProveedoresDblClick; // Asignado después de crear el grid
+  gridProveedores.OnDblClick := gridProveedoresDblClick;
 
   RefrescarTabla;
 end;
@@ -91,48 +109,90 @@ begin
   qryProveedores.Close;
   qryProveedores.SQL.Text :=
     'SELECT ID, ' +
-    'CAST(Nombre AS VARCHAR(100)) as Nombre, ' + // CAST a VARCHAR fuerza al Grid a mostrarlo.
+    'CAST(Nombre AS VARCHAR(100)) as Nombre, ' +
     'CAST(Telefono AS VARCHAR(20)) as Telefono, ' +
-    'CAST(Especialidad AS VARCHAR(50)) as Especialidad ' +
+    'CAST(Email AS VARCHAR(100)) as Email, ' +
+    'CAST(Especialidad AS VARCHAR(50)) as Especialidad, ' +
+    'CAST(Direccion AS VARCHAR(200)) as Direccion, ' +
+    'Observaciones ' +
     'FROM Proveedores ORDER BY Nombre';
   qryProveedores.Open;
+
+  // SOLUCIÓN AL ERROR: Ocultamos los campos técnicos desde el DataSet de forma segura
+  if not qryProveedores.IsEmpty then
+  begin
+    qryProveedores.FieldByName('ID').Visible := False;
+    qryProveedores.FieldByName('Email').Visible := False;
+    qryProveedores.FieldByName('Direccion').Visible := False;
+    qryProveedores.FieldByName('Observaciones').Visible := False;
+  end;
 end;
 
 procedure TFormProveedores.btnGuardarClick(Sender: TObject);
+var
+  Qry: TFDQuery;
 begin
-  if edtNombre.Text = '' then
+  if Trim(edtNombre.Text) = '' then
   begin
     ShowMessage('El nombre es obligatorio');
     Exit;
   end;
 
+  Qry := TFDQuery.Create(nil);
   try
-    dmDatos.Conexion.ExecSQL(
-      'INSERT INTO Proveedores (Nombre, Contacto, Telefono, Especialidad) ' +
-      'VALUES (:nom, :cont, :tel, :esp)',
-      [edtNombre.Text, edtMail.Text, edtTelefono.Text, edtEspecialidad.Text]
-    );
+    Qry.Connection := dmDatos.Conexion;
+
+    if FIDSeleccionado = 0 then
+    begin
+      Qry.SQL.Text :=
+        'INSERT INTO Proveedores (Nombre, Telefono, Email, Especialidad, Direccion, Observaciones) ' +
+        'VALUES (:nom, :tel, :mail, :esp, :dir, :obs)';
+    end
+    else
+    begin
+      Qry.SQL.Text :=
+        'UPDATE Proveedores SET Nombre = :nom, Telefono = :tel, Email = :mail, ' +
+        'Especialidad = :esp, Direccion = :dir, Observaciones = :obs WHERE ID = :id';
+      Qry.ParamByName('id').AsInteger := FIDSeleccionado;
+    end;
+
+    Qry.ParamByName('nom').AsString  := Trim(edtNombre.Text);
+    Qry.ParamByName('tel').AsString  := Trim(edtTelefono.Text);
+    Qry.ParamByName('mail').AsString := Trim(edtMail.Text);
+    Qry.ParamByName('esp').AsString  := Trim(edtEspecialidad.Text);
+    Qry.ParamByName('dir').AsString  := Trim(edtDireccion.Text);
+    Qry.ParamByName('obs').AsString  := Trim(memoObservaciones.Text);
+    Qry.ExecSQL;
 
     RefrescarTabla;
     ShowMessage('Proveedor guardado correctamente.');
 
+    FIDSeleccionado := 0;
+    btnGuardar.Caption := 'GUARDAR PROVEEDOR';
+
     edtNombre.Clear; edtTelefono.Clear; edtMail.Clear;
     edtEspecialidad.Clear; edtDireccion.Clear; memoObservaciones.Clear;
+    edtNombre.SetFocus;
   except
     on E: Exception do ShowMessage('Error al guardar: ' + E.Message);
   end;
+  Qry.Free;
 end;
 
 procedure TFormProveedores.gridProveedoresDblClick(Sender: TObject);
 begin
   if qryProveedores.IsEmpty then Exit;
 
-  // Cargamos los datos de la fila seleccionada en los cuadros de texto
-  edtNombre.Text := qryProveedores.FieldByName('Nombre').AsString;
-  edtTelefono.Text := qryProveedores.FieldByName('Telefono').AsString;
-  edtEspecialidad.Text := qryProveedores.FieldByName('Especialidad').AsString;
-  // Añadir el resto de campos si estan incluidos en la SELECT de RefrescarTabla
-  //de momento con esto me puede valer.
+  FIDSeleccionado := qryProveedores.FieldByName('ID').AsInteger;
+
+  edtNombre.Text         := qryProveedores.FieldByName('Nombre').AsString;
+  edtTelefono.Text       := qryProveedores.FieldByName('Telefono').AsString;
+  edtMail.Text           := qryProveedores.FieldByName('Email').AsString;
+  edtEspecialidad.Text   := qryProveedores.FieldByName('Especialidad').AsString;
+  edtDireccion.Text      := qryProveedores.FieldByName('Direccion').AsString;
+  memoObservaciones.Text := qryProveedores.FieldByName('Observaciones').AsString;
+
+  btnGuardar.Caption := 'ACTUALIZAR PROVEEDOR';
 end;
 
 end.

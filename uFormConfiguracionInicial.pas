@@ -3,8 +3,16 @@ unit uFormConfiguracionInicial;
 interface
 
 uses
-  System.SysUtils, System.Classes, Vcl.Graphics, Vcl.Controls, Vcl.Forms,
-  Vcl.Dialogs, Vcl.StdCtrls, FireDAC.Comp.Client, FireDAC.Stan.Param, uDM;
+  System.SysUtils,
+  System.Classes,
+  Vcl.Graphics,
+  Vcl.Controls,
+  Vcl.Forms,
+  Vcl.Dialogs,
+  Vcl.StdCtrls,
+  FireDAC.Comp.Client,
+  FireDAC.Stan.Param,
+  uDM;
 
 type
   TFormConfiguracionInicial = class(TForm)
@@ -52,12 +60,12 @@ begin
 
   lblSubtitulo := TLabel.Create(Self);
   lblSubtitulo.Parent := Self;
-  lblSubtitulo.Caption := 'Configura contrasena y correo de recuperacion para admin y usuario.';
+  lblSubtitulo.Caption := 'Configura contraseña y correo de recuperacion para admin y usuario.';
   lblSubtitulo.SetBounds(20, 44, 500, 20);
 
   lblAdminPass := TLabel.Create(Self);
   lblAdminPass.Parent := Self;
-  lblAdminPass.Caption := 'Contrasena ADMIN:';
+  lblAdminPass.Caption := 'Contraseña ADMIN:';
   lblAdminPass.SetBounds(20, 86, 200, 20);
   edtAdminPass := TEdit.Create(Self);
   edtAdminPass.Parent := Self;
@@ -83,7 +91,7 @@ begin
 
   lblUserPass := TLabel.Create(Self);
   lblUserPass.Parent := Self;
-  lblUserPass.Caption := 'Contrasena USUARIO:';
+  lblUserPass.Caption := 'Contraseña USUARIO:';
   lblUserPass.SetBounds(20, 214, 200, 20);
   edtUserPass := TEdit.Create(Self);
   edtUserPass.Parent := Self;

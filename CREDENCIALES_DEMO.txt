@@ -1,0 +1,11 @@
+ACCESOS DE DEMOSTRACION
+
+Administrador
+Usuario: admin
+Contraseña: admin
+
+Operario / solo lectura
+Usuario: user
+Contraseña: user
+
+Estos accesos son solo para la demostración local.

@@ -135,9 +135,11 @@
             <FormType>dfm</FormType>
         </DCCReference>
         <DCCReference Include="uFormProveedores.pas">
-            <Form>FormProveedores</Form>
+            <Form>Form1</Form>
             <FormType>dfm</FormType>
         </DCCReference>
+        <DCCReference Include="uConstantes.pas"/>
+        <DCCReference Include="uFormUsuarios.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>

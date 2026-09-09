@@ -7,36 +7,45 @@ uses
   uFormPrincipal in 'uFormPrincipal.pas' {FormPiezas},
   uDM in 'uDM.pas' {dmDatos},
   uFormLogin in 'uFormLogin.pas' {FormLogin},
-  uFormProveedores in 'uFormProveedores.pas' {FormProveedores};
+  uFormProveedores in 'uFormProveedores.pas' {Form1},
+  uConstantes in 'uConstantes.pas',
+  uFormUsuarios in 'uFormUsuarios.pas';
 
 {$R *.res}
+
+var
+  FormLogin: TFormLogin;
+  LogueadoCorrectamente: Boolean;
 
 begin
   Application.Initialize;
   Application.MainFormOnTaskbar := True;
 
-  { 1. INICIALIZAR DATOS }
-  // Creamos el DataModule primero para que el Login tenga conexión a la DB
+  { 1. INICIALIZAR BASE DE DATOS }
   dmDatos := TdmDatos.Create(Application);
 
-  { 2. LANZAR EL LOGIN }
-  // IMPORTANTE: Usamos TFormLogin (la clase), no uFormLogin (la unidad)
+  { 2. LANZAR EL LOGIN DE FORMA CONTROLADA }
+  LogueadoCorrectamente := False;
   FormLogin := TFormLogin.Create(nil);
   try
-    // Mostramos el login. Si el usuario pulsa el botón que tiene ModalResult := mrOk...
+    // Si el usuario se valida con éxito, guardamos el resultado
     if FormLogin.ShowModal = mrOk then
-    begin
-      { 3. SI EL LOGIN ES CORRECTO, CREAMOS EL PRINCIPAL }
-      Application.CreateForm(TFormPiezas, FormPiezas);
-  Application.Run;
-    end
-    else
-    begin
-      // Si cierran la ventana o fallan, cerramos todo
-      Application.Terminate;
-    end;
+      LogueadoCorrectamente := True;
   finally
-    // Liberamos la memoria del login
-    FormLogin.Free;
+    FormLogin.Free; // Liberamos el Login inmediatamente
+  end;
+
+  { 3. EVALUAR EL RESULTADO DEL LOGIN }
+  if LogueadoCorrectamente then
+  begin
+    // Si se logueó bien, creamos el formulario principal y arrancamos el ciclo de la app
+    Application.CreateForm(TFormPiezas, FormPiezas);
+  Application.Run;
+  end
+  else
+  begin
+    // Si cancela o cierra el login, destruimos el DataModule y cerramos limpiamente
+    dmDatos.Free;
+    Application.Terminate;
   end;
 end.
